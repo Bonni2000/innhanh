@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from printing import storage
 
-ORIGINS = ["https://innhanh.vietdon.vn", "http://localhost:8000", "http://127.0.0.1:8000"]
+ORIGINS = ["https://innhanh.vietdon.vn", "https://innhanh.onrender.com", "http://localhost:8000", "http://127.0.0.1:8000"]
 RULES = [{
     "AllowedOrigins": ORIGINS,
     "AllowedMethods": ["PUT", "GET", "HEAD"],
