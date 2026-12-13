@@ -332,7 +332,14 @@ def order_cancel(request, pk):
 
 
 @never_cache
+def live(request):
+    """Render hỏi đường này: chỉ xem tiến trình còn chạy. Không hỏi database, kẻo Supabase chớp một cái là web bị khởi động lại."""
+    return JsonResponse({"status": "ok"})
+
+
+@never_cache
 def health(request):
+    """Ping 5 phút một lần vào đây: giữ server và Supabase cùng thức, báo 503 khi mất database."""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
@@ -341,4 +348,4 @@ def health(request):
     except DatabaseError:
         logger.exception("Health check failed")
         return JsonResponse({"status": "error", "database": "unavailable"}, status=503)
-    return JsonResponse({"status": "ok"})
+    return JsonResponse({"status": "ok", "database": "ok"})

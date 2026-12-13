@@ -19,10 +19,15 @@ Thêm `env=prod` để chạy lệnh với `backend/.env.prod`, ví dụ `make s
 
 ## Đưa lên Render
 
-1. R2: tạo bucket `innhanh`, vào Settings > CORS Policy, dán nội dung `r2-cors.json`. Thiếu bước này trình duyệt không tải file lên được.
-2. Render: New > Blueprint, chọn repo (đọc `render.yaml`). Vào Environment > Add from .env, dán `backend/.env.prod`.
+1. R2: vào bucket `innhanh` > Settings > CORS Policy, dán nội dung `r2-cors.json`. Thiếu bước này trình duyệt không tải file lên được.
+2. Render: New > Blueprint, chọn repo (đọc `render.yaml`). Render hỏi 6 giá trị, chép từ `backend/.env.prod`: `DATABASE_URL`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`.
 3. Tên miền: thêm CNAME `innhanh` ở `vietdon.vn` trỏ về địa chỉ `*.onrender.com` của service.
-4. Ping `https://innhanh.vietdon.vn/health/` 5 phút một lần. Lượt ping này cũng dọn file cũ.
+4. Ping `https://innhanh.vietdon.vn/health/` 5 phút một lần.
+
+| Đường | Ai gọi | Kiểm tra |
+| --- | --- | --- |
+| `/health/` | dịch vụ ping | server và database, kèm dọn file cũ; mất database thì trả 503 |
+| `/health/live/` | Render | chỉ server, để database chớp tắt không làm web bị khởi động lại |
 
 ## Trong admin
 

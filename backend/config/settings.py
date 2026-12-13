@@ -76,7 +76,7 @@ if DATABASE_URL and not TESTING:  # test luôn chạy trên SQLite, không đụ
         "PASSWORD": unquote(parsed.password or ""),
         "HOST": parsed.hostname,
         "PORT": parsed.port or 5432,
-        "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require")},
+        "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "require"), "connect_timeout": 10},
         "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
         "CONN_HEALTH_CHECKS": True,
     }}

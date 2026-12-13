@@ -24,5 +24,7 @@ urlpatterns = [
     path("api/orders/", views.order_create, name="order-create"),
     path("api/orders/<int:pk>/cancel/", views.order_cancel, name="order-cancel"),
     path("health/", views.health, name="health"),
+    path("health", views.health),  # dịch vụ ping hay bỏ dấu / cuối
+    path("health/live/", views.live, name="live"),
     path("admin/", admin.site.urls),
 ]

@@ -4,9 +4,11 @@ import shutil
 import tempfile
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.db import OperationalError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -166,6 +168,13 @@ class Flow(TestCase):
             self.assertEqual(clean(), 2)
         self.assertFalse(any(p.is_file() for p in paths))
         self.assertContains(self.client.get("/don-cua-toi/"), data["reference"])
+
+    def test_health_tells_database_apart_from_server(self):
+        for url in ("/health/", "/health"):
+            self.assertEqual(self.client.get(url).json(), {"status": "ok", "database": "ok"})
+        with mock.patch("printing.views.connection.cursor", side_effect=OperationalError), self.assertLogs("printing.views", "ERROR"):
+            self.assertEqual(self.client.get("/health/").status_code, 503)
+            self.assertEqual(self.client.get("/health/live/").status_code, 200)
 
     def test_home_and_health(self):
         self.assertContains(self.client.get("/"), "A4 thường")
