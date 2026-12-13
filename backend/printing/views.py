@@ -294,10 +294,10 @@ def order_create(request):
             if item is None:
                 return _error("Có file không còn trên hệ thống, bạn tải lại trang và gửi lại nhé.", 409)
             paper = papers.get(_number(line.get("paper"), 1, 2**62))
-            color, sides = line.get("color"), _number(line.get("sides"), 1, 2)
-            if paper is None or color not in ("bw", "color") or sides is None or paper.price(color, sides) is None:
-                return _error(f"Kiểu in của “{item.name}” hiện không nhận. Bạn chọn lại giấy, màu hoặc số mặt nhé.")
-            item.paper, item.color, item.sides = paper, color, sides
+            sides = _number(line.get("sides"), 1, 2)
+            if paper is None or sides is None or paper.price(sides) is None:
+                return _error(f"Kiểu in của “{item.name}” hiện không nhận. Bạn chọn lại giấy hoặc số mặt nhé.")
+            item.paper, item.sides = paper, sides
             item.pages, item.copies = _number(line.get("pages"), 1, 5000), _number(line.get("copies"), 1, 1000)
             if item.pages is None or item.copies is None:
                 return _error(f"Số trang hoặc số bản của “{item.name}” chưa đúng.")

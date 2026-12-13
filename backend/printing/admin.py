@@ -30,14 +30,14 @@ class PaperAdmin(admin.ModelAdmin):
     list_title = "Bảng giá in"
     add_label = "Thêm loại giấy"
     actions = None
-    list_display = ("name", "bw_single", "bw_double", "color_single", "color_double", "is_active", "position")
-    list_editable = ("bw_single", "bw_double", "color_single", "color_double", "is_active", "position")
+    list_display = ("name", "price_single", "price_double", "is_active", "position")
+    list_editable = ("price_single", "price_double", "is_active", "position")
     list_display_links = ("name",)
     fieldsets = (
         (None, {"fields": ("name", "description", ("is_active", "position"))}),
         ("Giá mỗi tờ (đồng)", {
             "description": "Giá tính cho một tờ giấy, in 2 mặt thì một tờ chứa 2 trang. Để trống nếu tiệm không nhận in kiểu đó.",
-            "fields": (("bw_single", "bw_double"), ("color_single", "color_double")),
+            "fields": (("price_single", "price_double"),),
         }),
     )
 
@@ -55,7 +55,7 @@ class ExtraAdmin(admin.ModelAdmin):
     list_editable = ("price", "unit", "is_active", "position")
 
     def changelist_view(self, request, extra_context=None):
-        note = "Đóng ghim, gáy lò xo, ép plastic… Giá 0 thì trang khách ghi là miễn phí."
+        note = "Khách tick chọn khi gửi file. Giá 0 thì trang khách ghi là miễn phí."
         return super().changelist_view(request, {**(extra_context or {}), "subtitle": note})
 
 
@@ -86,7 +86,7 @@ class OrderFileInline(admin.TabularInline):
     model = OrderFile
     extra = 0
     can_delete = False
-    fields = ("file", "paper", "color", "sides", "pages", "copies", "more", "money")
+    fields = ("file", "paper", "sides", "pages", "copies", "more", "money")
     readonly_fields = ("file", "more", "money")
 
     def has_add_permission(self, request, obj=None):
@@ -177,8 +177,8 @@ class OrderAdmin(admin.ModelAdmin):
             if not row.has_changed():
                 continue
             item = row.save(commit=False)
-            if {"paper", "color", "sides"} & set(row.changed_data):
-                if item.paper and item.paper.price(item.color, item.sides) is None:
+            if {"paper", "sides"} & set(row.changed_data):
+                if item.paper and item.paper.price(item.sides) is None:
                     messages.warning(request, f"Bảng giá chưa có giá cho “{item.name}” kiểu này nên đang tính 0đ. Thêm giá rồi lưu lại, "
                                               "hoặc bù vào ô cộng thêm.")
                 item.take_prices()

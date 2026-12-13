@@ -25,9 +25,10 @@ class Flow(TestCase):
         shutil.rmtree(MEDIA, ignore_errors=True)
 
     def setUp(self):
-        self.a4 = Paper.objects.get(name="A4 thường")  # 500 / 800 / 2000 / 3500
-        self.photo = Paper.objects.get(name="Giấy ảnh A4")  # chỉ in màu 1 mặt
-        self.spiral = Extra.objects.get(name__startswith="Gáy")  # 15000 mỗi bản
+        self.a4 = Paper.objects.get(name="A4 thường")  # 500 / 800
+        self.one_side = Paper.objects.create(name="Bìa cứng", price_single=2000)  # không in 2 mặt
+        self.staple = Extra.objects.get()  # bảng mẫu chỉ có đóng ghim, miễn phí
+        Extra.objects.update(price=1000)
         self.join("0901234567")
 
     def api(self, url, body=None):
@@ -44,7 +45,7 @@ class Flow(TestCase):
         return ticket["id"]
 
     def line(self, pk, **extra):
-        return {"id": pk, "paper": self.a4.pk, "color": "bw", "sides": 2, "pages": 7, "copies": 3, "extras": [], **extra}
+        return {"id": pk, "paper": self.a4.pk, "sides": 2, "pages": 7, "copies": 3, "extras": [], **extra}
 
     def order(self, *lines, **extra):
         return self.api("/api/orders/", {"files": list(lines), **extra})
@@ -66,15 +67,15 @@ class Flow(TestCase):
 
     def test_order_is_priced_by_the_server(self):
         pk = self.upload()
-        status, data = self.order(self.line(pk, extras=[self.spiral.pk], total=1))
+        status, data = self.order(self.line(pk, extras=[self.staple.pk], total=1))
         self.assertEqual(status, 201, data)
-        # 7 trang 2 mặt = 4 tờ × 3 bản × 800 + 3 gáy × 15.000
-        self.assertEqual(data["total"], 4 * 3 * 800 + 3 * 15000)
+        # 7 trang 2 mặt = 4 tờ × 3 bản × 800 + 3 lần ghim × 1.000
+        self.assertEqual(data["total"], 4 * 3 * 800 + 3 * 1000)
         self.assertContains(self.client.get("/don-cua-toi/"), data["reference"])
 
     def test_price_change_keeps_old_orders(self):
         _, data = self.order(self.line(self.upload()))
-        Paper.objects.filter(pk=self.a4.pk).update(bw_double=99999)
+        Paper.objects.filter(pk=self.a4.pk).update(price_double=99999)
         order = Order.objects.get(reference=data["reference"])
         item = order.files.get()
         item.pages = 2
@@ -87,7 +88,7 @@ class Flow(TestCase):
         self.assertEqual(self.api("/api/uploads/", {"name": "virus.exe", "size": 5})[0], 400)
         self.assertEqual(self.api("/api/uploads/", {"name": "to.pdf", "size": 10**12})[0], 400)
         pk = self.upload()
-        self.assertEqual(self.order(self.line(pk, paper=self.photo.pk))[0], 400)
+        self.assertEqual(self.order(self.line(pk, paper=self.one_side.pk))[0], 400)
         self.assertEqual(self.order(self.line(pk, pages=0))[0], 400)
         self.assertEqual(self.order(self.line(pk), pickupAt="2020-01-01T08:00")[0], 400)
         self.assertEqual(self.order(self.line(pk))[0], 201)
@@ -142,11 +143,11 @@ class Flow(TestCase):
         response = self.client.post(f"/admin/printing/order/{order.pk}/change/", {
             "status": "pending", "staff_message": "", "adjustment": "-1000",
             "files-TOTAL_FORMS": 1, "files-INITIAL_FORMS": 1, "files-MIN_NUM_FORMS": 0, "files-MAX_NUM_FORMS": 0,
-            "files-0-id": item.pk, "files-0-order": order.pk, "files-0-paper": self.a4.pk, "files-0-color": "color",
+            "files-0-id": item.pk, "files-0-order": order.pk, "files-0-paper": self.a4.pk,
             "files-0-sides": 1, "files-0-pages": 10, "files-0-copies": 1})
         self.assertEqual(response.status_code, 302)
         order.refresh_from_db()
-        self.assertEqual(order.total, 10 * 2000 - 1000)
+        self.assertEqual(order.total, 10 * 500 - 1000)
 
     def test_new_staff_can_sign_in_to_admin(self):
         self.staff()

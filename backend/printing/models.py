@@ -17,12 +17,10 @@ def vnd(value):
 class Paper(models.Model):
     """Một dòng của bảng giá. Giá tính theo TỜ giấy; để trống = không nhận in kiểu đó."""
 
-    name = models.CharField("loại giấy", max_length=60, help_text="Ví dụ: A4 thường, A3, Giấy ảnh A4.")
+    name = models.CharField("loại giấy", max_length=60, help_text="Ví dụ: A4 thường, A4 dày, A3.")
     description = models.CharField("mô tả ngắn", max_length=120, blank=True, help_text="Ví dụ: 70gsm, hợp in tài liệu.")
-    bw_single = models.PositiveIntegerField("đen trắng, 1 mặt", null=True, blank=True)
-    bw_double = models.PositiveIntegerField("đen trắng, 2 mặt", null=True, blank=True)
-    color_single = models.PositiveIntegerField("màu, 1 mặt", null=True, blank=True)
-    color_double = models.PositiveIntegerField("màu, 2 mặt", null=True, blank=True)
+    price_single = models.PositiveIntegerField("giá in 1 mặt", null=True, blank=True)
+    price_double = models.PositiveIntegerField("giá in 2 mặt", null=True, blank=True)
     is_active = models.BooleanField("đang nhận in", default=True)
     position = models.PositiveSmallIntegerField("thứ tự", default=0)
 
@@ -34,16 +32,16 @@ class Paper(models.Model):
     def __str__(self):
         return self.name
 
-    def price(self, color, sides):
-        return getattr(self, f"{color}_{'double' if int(sides) == 2 else 'single'}")
+    def price(self, sides):
+        return self.price_double if int(sides) == 2 else self.price_single
 
     def as_dict(self):
-        return {"id": self.pk, "name": self.name, "description": self.description, "prices": {
-            "bw1": self.bw_single, "bw2": self.bw_double, "color1": self.color_single, "color2": self.color_double}}
+        return {"id": self.pk, "name": self.name, "description": self.description,
+                "prices": {"1": self.price_single, "2": self.price_double}}
 
 
 class Extra(models.Model):
-    """Gia công thêm: đóng ghim, gáy xoắn, ép plastic…"""
+    """Gia công thêm, hiện tiệm chỉ có đóng ghim."""
 
     class Unit(models.TextChoices):
         COPY = "copy", "mỗi bản"
@@ -183,10 +181,6 @@ class Order(models.Model):
 
 
 class OrderFile(models.Model):
-    class Color(models.TextChoices):
-        BW = "bw", "Đen trắng"
-        COLOR = "color", "In màu"
-
     class Sides(models.IntegerChoices):
         ONE = 1, "1 mặt"
         TWO = 2, "2 mặt"
@@ -201,7 +195,6 @@ class OrderFile(models.Model):
     content_type = models.CharField(max_length=120, editable=False)
     paper = models.ForeignKey(Paper, models.SET_NULL, null=True, verbose_name="giấy")
     paper_name = models.CharField(max_length=60, blank=True, editable=False)
-    color = models.CharField("màu", max_length=6, choices=Color, default=Color.BW)
     sides = models.PositiveSmallIntegerField("mặt in", choices=Sides, default=Sides.ONE)
     pages = models.PositiveIntegerField("số trang", default=1, validators=[MinValueValidator(1), MaxValueValidator(5000)])
     copies = models.PositiveIntegerField("số bản", default=1, validators=[MinValueValidator(1), MaxValueValidator(1000)])
@@ -230,7 +223,7 @@ class OrderFile(models.Model):
         """Lấy giá hiện hành trong bảng giá. `extras` trống = giữ các gia công đang có."""
         if self.paper:
             self.paper_name = self.paper.name
-            self.unit_price = self.paper.price(self.color, self.sides) or 0
+            self.unit_price = self.paper.price(self.sides) or 0
         if extras is not None:
             self.extras = [{"id": e.pk, "name": e.name, "price": e.price, "unit": e.unit} for e in extras]
 
@@ -252,8 +245,7 @@ class OrderFile(models.Model):
 
     @property
     def spec(self):
-        return (f"{self.paper_name or 'Chưa chọn giấy'} · {self.get_color_display().lower()} · "
-                f"{self.get_sides_display()} · {self.pages} trang × {self.copies} bản")
+        return f"{self.paper_name or 'Chưa chọn giấy'} · {self.get_sides_display()} · {self.pages} trang × {self.copies} bản"
 
     @property
     def extras_text(self):

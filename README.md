@@ -27,8 +27,8 @@ Thêm `env=prod` để chạy lệnh với `backend/.env.prod`, ví dụ `make s
 ## Trong admin
 
 - **Bàn in**: đơn chờ duyệt, đang in, chờ lấy. Mở file, duyệt, báo khách, thu tiền.
-- **Bảng giá in**: giá mỗi tờ cho 1 mặt, 2 mặt, đen trắng, màu. Ô trống là không nhận in kiểu đó.
-- **Gia công thêm**: đóng ghim, gáy lò xo, ép plastic.
+- **Bảng giá in**: giá mỗi tờ cho 1 mặt, 2 mặt (tiệm chỉ in đen trắng). Ô trống là không nhận in kiểu đó.
+- **Gia công thêm**: đóng ghim.
 - **Thông tin tiệm**: địa chỉ, giờ mở cửa, câu chữ trang chủ, tạm ngưng nhận đơn, số ngày giữ file.
 
 Đơn đã gửi giữ giá lúc gửi, sửa bảng giá không làm đổi đơn cũ.

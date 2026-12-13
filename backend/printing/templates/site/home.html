@@ -61,24 +61,21 @@
   <div class="band">
     <div class="price-head">
       <h2 id="price-title">Bảng giá in</h2>
-      <p>Giá tính cho mỗi tờ giấy. In 2 mặt, một tờ chứa 2 trang.</p>
+      <p>Tiệm chỉ in đen trắng. Giá tính cho mỗi tờ giấy. In 2 mặt, một tờ chứa 2 trang.</p>
     </div>
     <table>
       <thead>
-        <tr><th scope="col" rowspan="2">Giấy</th><th scope="colgroup" colspan="2">Đen trắng</th><th scope="colgroup" colspan="2">In màu</th></tr>
-        <tr><th scope="col">1 mặt</th><th scope="col">2 mặt</th><th scope="col">1 mặt</th><th scope="col">2 mặt</th></tr>
+        <tr><th scope="col">Giấy</th><th scope="col">In 1 mặt</th><th scope="col">In 2 mặt</th></tr>
       </thead>
       <tbody>
         {% for p in papers %}
         <tr>
           <th scope="row">{{ p.name }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</th>
-          <td data-l="Đen trắng, 1 mặt">{% if p.bw_single is None %}<span class="none">không in</span>{% else %}{{ p.bw_single|vnd }}{% endif %}</td>
-          <td data-l="Đen trắng, 2 mặt">{% if p.bw_double is None %}<span class="none">không in</span>{% else %}{{ p.bw_double|vnd }}{% endif %}</td>
-          <td data-l="In màu, 1 mặt">{% if p.color_single is None %}<span class="none">không in</span>{% else %}{{ p.color_single|vnd }}{% endif %}</td>
-          <td data-l="In màu, 2 mặt">{% if p.color_double is None %}<span class="none">không in</span>{% else %}{{ p.color_double|vnd }}{% endif %}</td>
+          <td data-l="In 1 mặt">{% if p.price_single is None %}<span class="none">không in</span>{% else %}{{ p.price_single|vnd }}{% endif %}</td>
+          <td data-l="In 2 mặt">{% if p.price_double is None %}<span class="none">không in</span>{% else %}{{ p.price_double|vnd }}{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5">Tiệm đang cập nhật bảng giá.</td></tr>
+        <tr><td colspan="3">Tiệm đang cập nhật bảng giá.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -95,8 +92,8 @@
         <p>In <input id="calc-pages" type="number" min="1" max="5000" value="40" aria-label="Số trang" inputmode="numeric"> trang,
           <input id="calc-copies" type="number" min="1" max="1000" value="1" aria-label="Số bản" inputmode="numeric"> bản,
           <select id="calc-paper" aria-label="Loại giấy">{% for p in papers %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select>
-          <select id="calc-kind" aria-label="Màu và mặt in"></select></p>
-        <output id="calc-out" for="calc-pages calc-copies calc-paper calc-kind"></output>
+          <select id="calc-sides" aria-label="Mặt in"></select></p>
+        <output id="calc-out" for="calc-pages calc-copies calc-paper calc-sides"></output>
       </form>
       {% endif %}
     </div>
@@ -105,9 +102,9 @@
 
 <section class="steps" id="cach-lam" aria-labelledby="steps-title">
   <div class="band">
-    <h2 id="steps-title">Mỗi chặng, đơn của bạn lên thêm một màu mực</h2>
+    <h2 id="steps-title">Bốn bước là có tài liệu trong tay</h2>
     <ol>
-      <li><span class="bloom b1" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Gửi file</h3><p>Chọn giấy, màu, số bản. Thấy giá ngay trước khi gửi.</p></li>
+      <li><span class="bloom b1" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Gửi file</h3><p>Chọn giấy, mặt in, số bản. Thấy giá ngay trước khi gửi.</p></li>
       <li><span class="bloom b2" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Tiệm duyệt và in</h3><p>Tiệm mở file, kiểm tra số trang rồi cho vào máy.</p></li>
       <li><span class="bloom b3" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Báo in xong</h3><p>Trang Đơn của tôi chuyển sang Chờ lấy, kèm số tiền.</p></li>
       <li><span class="bloom b4" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Ghé lấy</h3><p>Đọc mã đơn hoặc số điện thoại, trả tiền và nhận đồ.</p></li>

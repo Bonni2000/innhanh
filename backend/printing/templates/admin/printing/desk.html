@@ -21,7 +21,7 @@
         <li>
           {% if f.deleted_at %}<span>{{ f.name }} (file đã xoá)</span>{% else %}<a href="{% url 'open-file' f.pk %}" target="_blank" rel="noopener">{{ f.name }}</a>
           <a class="pn-dl" href="{% url 'open-file' f.pk %}?tai=1" aria-label="Tải {{ f.name }} về">{% icon 'download' %}</a>{% endif %}
-          <p class="pn-spec"><span>{{ f.paper_name }}</span><span{% if f.color == "color" %} class="is-color"{% endif %}>{{ f.get_color_display }}</span><span{% if f.sides == 2 %} class="is-two"{% endif %}>{{ f.get_sides_display }}</span><span>{{ f.pages }} trang</span><span{% if f.copies > 1 %} class="is-many"{% endif %}>{{ f.copies }} bản</span></p>
+          <p class="pn-spec"><span>{{ f.paper_name }}</span><span{% if f.sides == 2 %} class="is-two"{% endif %}>{{ f.get_sides_display }}</span><span>{{ f.pages }} trang</span><span{% if f.copies > 1 %} class="is-many"{% endif %}>{{ f.copies }} bản</span></p>
           {% if f.extras %}<p class="pn-extra">{{ f.extras_text }}</p>{% endif %}
           {% if f.note %}<p class="pn-note">{{ f.note }}</p>{% endif %}
         </li>

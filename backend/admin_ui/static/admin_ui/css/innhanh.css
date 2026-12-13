@@ -102,7 +102,7 @@
 .pn-spec, .pn-extra, .pn-card li .pn-note { grid-column: 1 / -1; }
 .pn-spec { display: flex; flex-wrap: wrap; gap: .3rem; }
 .pn-spec span { padding: .12rem .5rem; border-radius: 5px; background: var(--hv-surface-3); font-size: .88rem; font-weight: 500; }
-.pn-spec .is-color { background: #c4006a; color: #fff; } .pn-spec .is-two { background: #bfe9fa; color: #003d55; } .pn-spec .is-many { background: #ffdd00; color: #1a1718; }
+.pn-spec .is-two { background: #bfe9fa; color: #003d55; } .pn-spec .is-many { background: #ffdd00; color: #1a1718; }
 .pn-extra { font-size: .9rem; }
 .pn-note { padding: .5rem .7rem; border-radius: 7px; background: var(--hv-accent-soft); font-size: .92rem; overflow-wrap: anywhere; }
 .pn-card form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }

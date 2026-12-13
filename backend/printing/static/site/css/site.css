@@ -151,9 +151,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px
 .prices { padding-block: clamp(48px, 6vw, 84px); background: var(--y); }
 .price-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 32px; margin-bottom: 26px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-thead th { padding: 6px 12px; font-size: .93rem; font-weight: 600; text-align: right; }
-thead tr:first-child th { padding-bottom: 0; font-size: 1.05rem; }
-thead th:first-child[rowspan] { text-align: left; vertical-align: bottom; padding-left: 0; }
+thead th { padding: 6px 12px; font-size: 1.05rem; font-weight: 600; text-align: right; }
+thead th:first-child { text-align: left; padding-left: 0; }
 tbody tr { border-top: 2px solid var(--k); }
 tbody th { padding: 18px 12px 18px 0; text-align: left; font: 400 1.5rem/1.25 var(--display); }
 tbody th small { display: block; margin-top: 3px; font: 400 .9rem/1.4 "Be Vietnam Pro", sans-serif; }

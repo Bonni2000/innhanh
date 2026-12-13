@@ -98,11 +98,9 @@
   picker.addEventListener("change", () => { add([...picker.files]); picker.value = ""; });
 
   function settle(f) {
-    /* giấy này không in kiểu đang chọn thì chuyển sang kiểu gần nhất có giá */
+    /* giấy này không in số mặt đang chọn thì chuyển sang số mặt còn lại */
     const paper = paperOf(f.paper);
-    const order = [[f.color, f.sides], [f.color, 3 - f.sides], [f.color === "bw" ? "color" : "bw", f.sides], [f.color === "bw" ? "color" : "bw", 3 - f.sides]];
-    const found = order.find(([color, sides]) => Price.unit(paper, color, sides) !== null);
-    if (found) [f.color, f.sides] = found;
+    if (Price.unit(paper, f.sides) === null && Price.unit(paper, 3 - f.sides) !== null) f.sides = 3 - f.sides;
   }
 
   function add(list) {
@@ -115,8 +113,7 @@
       if (!boot.types.includes(ext)) { skipped.push(`“${file.name}”: tiệm chưa nhận loại file này, bạn lưu thành PDF nhé.`); continue; }
       if (!file.size) { skipped.push(`“${file.name}” là file trống.`); continue; }
       if (file.size > boot.maxMb * 1048576) { skipped.push(`“${file.name}” lớn hơn ${boot.maxMb} MB.`); continue; }
-      const picture = /^(jpe?g|png|webp|gif|bmp|tiff?|heic)$/.test(ext);
-      const f = { key: ++serial, file, ext, state: "wait", sent: 0, pages: 1, copies: 1, sides: 1, color: picture ? "color" : "bw", paper: boot.papers[0].id, extras: new Set(), note: "" };
+      const f = { key: ++serial, file, ext, state: "wait", sent: 0, pages: 1, copies: 1, sides: 1, paper: boot.papers[0].id, extras: new Set(), note: "" };
       settle(f);
       files.push(f);
       card(f);
@@ -208,7 +205,6 @@
           el("div", { className: "file-top" }, el("p", { className: "file-name", textContent: f.file.name }), remove), ui.state, ui.meter),
         el("div", { className: "opts" },
           el("div", { className: "opt" }, el("label", { htmlFor: `paper-${f.key}`, textContent: "Giấy" }), ui.paper),
-          segment(f, "Màu", "color", [["bw", "Đen trắng"], ["color", "In màu"]]),
           segment(f, "Mặt in", "sides", [["1", "1 mặt"], ["2", "2 mặt"]]),
           ui.pages, ui.copies, ui.hint),
         ui.checks, note));
@@ -221,11 +217,8 @@
     const paper = paperOf(f.paper);
     ui.paper.value = f.paper;
     ui.root.querySelectorAll("input[type=radio]").forEach((input) => {
-      const isColor = input.name.startsWith("color");
-      input.checked = input.value === String(isColor ? f.color : f.sides);
-      input.disabled = isColor
-        ? [1, 2].every((sides) => Price.unit(paper, input.value, sides) === null)
-        : Price.unit(paper, f.color, +input.value) === null;
+      input.checked = +input.value === f.sides;
+      input.disabled = Price.unit(paper, +input.value) === null;
     });
     ui.checks.querySelectorAll("input").forEach((input) => { input.checked = f.extras.has(+input.value); });
     for (const name of ["pages", "copies"]) {
@@ -308,7 +301,7 @@
     $("slip-lines").replaceChildren(...files.map((f) => {
       const price = Price.line(f, paperOf(f.paper), boot.extras);
       total += price;
-      return el("li", {}, el("span", {}, f.file.name, el("small", { textContent: `${paperOf(f.paper).name}, ${f.color === "bw" ? "đen trắng" : "màu"}, ${f.sides} mặt, ${f.pages} trang × ${f.copies} bản` })), el("b", { textContent: vnd(price) }));
+      return el("li", {}, el("span", {}, f.file.name, el("small", { textContent: `${paperOf(f.paper).name}, ${f.sides} mặt, ${f.pages} trang × ${f.copies} bản` })), el("b", { textContent: vnd(price) }));
     }));
     $("total").textContent = vnd(total);
     $("same").hidden = files.length < 2;
@@ -321,7 +314,7 @@
   $("same").addEventListener("click", () => {
     const [first, ...rest] = files;
     for (const f of rest) {
-      Object.assign(f, { paper: first.paper, color: first.color, sides: first.sides, copies: first.copies, extras: new Set(first.extras) });
+      Object.assign(f, { paper: first.paper, sides: first.sides, copies: first.copies, extras: new Set(first.extras) });
       refresh(f);
     }
     toast(`Đã áp dụng kiểu in của “${first.file.name}” cho tất cả.`);
@@ -338,7 +331,7 @@
     try {
       const order = await post("/api/orders/", {
         note: $("note").value, pickupAt: $("pickup").value,
-        files: files.map((f) => ({ id: f.id, paper: f.paper, color: f.color, sides: f.sides, pages: f.pages, copies: f.copies, extras: [...f.extras], note: f.note })),
+        files: files.map((f) => ({ id: f.id, paper: f.paper, sides: f.sides, pages: f.pages, copies: f.copies, extras: [...f.extras], note: f.note })),
       });
       sent = true;
       location.href = `${ASSETS.orders}?moi=${encodeURIComponent(order.reference)}`;
@@ -365,23 +358,21 @@
 
   /* ── tính thử ── */
   if ($("calc")) {
-    const kinds = [["bw", 1, "đen trắng 1 mặt"], ["bw", 2, "đen trắng 2 mặt"], ["color", 1, "màu 1 mặt"], ["color", 2, "màu 2 mặt"]];
     const calc = () => {
       const paper = paperOf(+$("calc-paper").value);
-      const old = $("calc-kind").value;
-      const open = kinds.filter(([color, sides]) => Price.unit(paper, color, sides) !== null);
-      $("calc-kind").replaceChildren(...open.map(([color, sides, label]) => el("option", { value: color + sides, textContent: label })));
-      if (open.some(([color, sides]) => color + sides === old)) $("calc-kind").value = old;
-      const kind = open.find(([color, sides]) => color + sides === $("calc-kind").value);
+      const old = +$("calc-sides").value;
+      const open = [1, 2].filter((n) => Price.unit(paper, n) !== null);
+      $("calc-sides").replaceChildren(...open.map((n) => el("option", { value: n, textContent: `${n} mặt` })));
+      if (open.includes(old)) $("calc-sides").value = old;
+      const sides = +$("calc-sides").value;
       const pages = Math.floor(+$("calc-pages").value), copies = Math.floor(+$("calc-copies").value);
-      if (!kind || !(pages >= 1) || !(copies >= 1)) return $("calc-out").replaceChildren("Bạn nhập số trang và số bản nhé.");
-      const sheets = Price.sheets(pages, kind[1]) * copies, unit = Price.unit(paper, kind[0], kind[1]);
+      if (!sides || !(pages >= 1) || !(copies >= 1)) return $("calc-out").replaceChildren("Bạn nhập số trang và số bản nhé.");
+      const sheets = Price.sheets(pages, sides) * copies, unit = Price.unit(paper, sides);
       $("calc-out").replaceChildren(el("strong", { textContent: vnd(sheets * unit) }), `${sheets} tờ × ${vnd(unit)}`);
     };
     $("calc").addEventListener("input", calc);
     $("calc").addEventListener("submit", (event) => event.preventDefault());
-    $("calc-kind").append(el("option", { value: "bw2" }));
-    $("calc-kind").value = "bw2";
+    $("calc-sides").append(el("option", { value: 2 }));
     calc();
   }
 
