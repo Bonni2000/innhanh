@@ -1,0 +1,54 @@
+{% extends "site/base.html" %}
+{% load static printing_tags %}
+{% block title %}Đơn của tôi · {{ shop.name }}{% endblock %}
+{% block main %}
+<section class="orders band" id="orders" data-new="{{ new }}">
+  <div class="desk-head">
+    <h1>Đơn của tôi</h1>
+    <a class="btn main" href="{% url 'home' %}">Gửi file mới</a>
+  </div>
+  {% if new %}<p class="sent" role="status">Đã gửi đơn {{ new }}. Trang này tự cập nhật khi tiệm in xong.</p>{% endif %}
+  {% for o in orders %}
+  <article class="ticket is-{{ o.status }}" id="{{ o.reference }}">
+    <span class="bloom b-{{ o.status }}" aria-hidden="true">{% include "site/bloom.html" %}</span>
+    <div class="ticket-main">
+      <p class="status">{{ o.get_status_display }}</p>
+      <h2>{{ o.reference }}</h2>
+      <p class="fine">
+        {% if o.status == "pending" %}Gửi lúc {{ o.created_at|when }}. Tiệm sẽ xem sớm.
+        {% elif o.status == "printing" %}Tiệm nhận in lúc {{ o.printing_at|when }}.
+        {% elif o.status == "ready" %}In xong lúc {{ o.ready_at|when }}. Ghé lấy và đọc mã đơn này nhé.
+        {% elif o.status == "done" %}Đã lấy lúc {{ o.closed_at|when }}.
+        {% elif o.status == "rejected" %}Tiệm không nhận đơn này.
+        {% else %}Bạn đã huỷ đơn này.{% endif %}
+        {% if o.pickup_at and not o.is_closed %}Bạn hẹn lấy {{ o.pickup_at|when }}.{% endif %}
+      </p>
+      {% if o.staff_message %}<p class="say"><b>Tiệm nhắn:</b> {{ o.staff_message|linebreaksbr }}</p>{% endif %}
+      <ul class="ticket-files">
+        {% for f in o.files.all %}
+        <li>
+          <span>{% if f.deleted_at %}{{ f.name }}{% else %}<a href="{% url 'open-file' f.pk %}" target="_blank" rel="noopener">{{ f.name }}</a>{% endif %}
+            <small>{{ f.spec }}{% if f.extras %} · {{ f.extras_text }}{% endif %}</small></span>
+          <b>{{ f.line_total|vnd }}</b>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="ticket-side">
+      {% if o.adjustment %}<p class="fine">{% if o.adjustment > 0 %}Cộng thêm{% else %}Đã giảm{% endif %} {{ o.adjustment|cut:"-"|vnd }}</p>{% endif %}
+      <p class="sum">{{ o.total|vnd }}</p>
+      <p class="fine">{% if o.status == "pending" %}tạm tính{% elif o.status == "done" %}đã trả{% elif not o.is_closed %}trả khi lấy{% endif %}</p>
+      {% if o.status == "pending" %}<button class="btn ghost small" type="button" data-cancel="{% url 'order-cancel' o.pk %}">Huỷ đơn</button>{% endif %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="empty">
+    <span class="bloom b1" aria-hidden="true">{% include "site/bloom.html" %}</span>
+    <h2>Bạn chưa có đơn nào</h2>
+    <p>Gửi file đầu tiên, đơn sẽ hiện ở đây và tự cập nhật khi in xong.</p>
+  </div>
+  {% endfor %}
+</section>
+<div class="toast" id="toast" role="status" hidden></div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'site/js/orders.js' %}" defer></script>{% endblock %}

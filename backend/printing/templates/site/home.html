@@ -1,0 +1,141 @@
+{% extends "site/base.html" %}
+{% load static printing_tags %}
+{% block main %}
+<section class="hero" id="hero">
+  <div class="hero-text">
+    <h1>{{ shop.headline }}</h1>
+    {% if shop.intro %}<p class="lead">{{ shop.intro }}</p>{% endif %}
+    {% if shop.accepting %}
+      <div class="row">
+        <button class="btn main" type="button" data-pick>Chọn file để in</button>
+        <a class="btn ghost" href="#bang-gia">Xem bảng giá</a>
+      </div>
+      <p class="fine">Trả tiền khi lấy đồ.{% if shop.hours %} Mở cửa {{ shop.hours }}{% endif %}</p>
+    {% else %}
+      <p class="closed">Tiệm đang tạm ngưng nhận đơn mới. Bạn ghé lại sau nhé.</p>
+    {% endif %}
+  </div>
+  <div class="press">
+    <div class="plates" aria-hidden="true">
+      <img class="y" src="{% static 'site/img/garden-y.svg' %}" alt="" width="1000" height="1000"><img class="m" src="{% static 'site/img/garden-m.svg' %}" alt="" width="1000" height="1000"><img class="c" src="{% static 'site/img/garden-c.svg' %}" alt="" width="1000" height="1000"><img class="k" src="{% static 'site/img/garden-k.svg' %}" alt="" width="1000" height="1000">
+    </div>
+    {% if shop.accepting %}
+    <button class="sheet" type="button" data-pick id="sheet">
+      <span class="crop" aria-hidden="true"></span>
+      <svg class="sheet-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 33V11m-9 9 9-9 9 9M9 33v6h30v-6"/></svg>
+      <strong>Thả file vào tờ giấy này</strong>
+      <span>hoặc bấm để chọn từ máy</span>
+      <span class="sheet-types">PDF, Word, Excel, PowerPoint, ảnh. Tối đa {{ shop.max_file_mb }}&nbsp;MB mỗi file</span>
+      <span class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    </button>
+    {% endif %}
+  </div>
+</section>
+
+<section class="desk" id="desk" hidden aria-labelledby="desk-title">
+  <div class="desk-head">
+    <h1 id="desk-title">Bạn muốn in thế nào?</h1>
+    <div class="row">
+      <button class="btn ghost" type="button" id="same" hidden>Áp dụng kiểu in của file đầu cho tất cả</button>
+      <button class="btn ghost" type="button" data-pick>Thêm file</button>
+    </div>
+  </div>
+  <div class="desk-grid">
+    <ul class="files" id="files"></ul>
+    <form class="slip" id="slip" novalidate>
+      <h2>Phiếu in</h2>
+      <ul class="slip-lines" id="slip-lines"></ul>
+      <p class="slip-total"><span>Tạm tính</span><strong id="total" aria-live="polite">0đ</strong></p>
+      <p class="fine">Tiệm xem lại số trang rồi chốt giá. Trả tiền khi lấy đồ.</p>
+      <label for="pickup">Định ghé lấy lúc nào? <small>Không bắt buộc</small></label>
+      <input type="datetime-local" id="pickup">
+      <label for="note">Dặn tiệm <small>Không bắt buộc</small></label>
+      <textarea id="note" rows="3" maxlength="1000" placeholder="Ví dụ: file 2 in trước giúp mình"></textarea>
+      <p class="problem" id="problem" role="alert" hidden></p>
+      <button class="btn main block" id="send">Gửi đơn in</button>
+    </form>
+  </div>
+</section>
+
+<section class="prices" id="bang-gia" aria-labelledby="price-title">
+  <div class="band">
+    <div class="price-head">
+      <h2 id="price-title">Bảng giá in</h2>
+      <p>Giá tính cho mỗi tờ giấy. In 2 mặt, một tờ chứa 2 trang.</p>
+    </div>
+    <table>
+      <thead>
+        <tr><th scope="col" rowspan="2">Giấy</th><th scope="colgroup" colspan="2">Đen trắng</th><th scope="colgroup" colspan="2">In màu</th></tr>
+        <tr><th scope="col">1 mặt</th><th scope="col">2 mặt</th><th scope="col">1 mặt</th><th scope="col">2 mặt</th></tr>
+      </thead>
+      <tbody>
+        {% for p in papers %}
+        <tr>
+          <th scope="row">{{ p.name }}{% if p.description %}<small>{{ p.description }}</small>{% endif %}</th>
+          <td data-l="Đen trắng, 1 mặt">{% if p.bw_single is None %}<span class="none">không in</span>{% else %}{{ p.bw_single|vnd }}{% endif %}</td>
+          <td data-l="Đen trắng, 2 mặt">{% if p.bw_double is None %}<span class="none">không in</span>{% else %}{{ p.bw_double|vnd }}{% endif %}</td>
+          <td data-l="In màu, 1 mặt">{% if p.color_single is None %}<span class="none">không in</span>{% else %}{{ p.color_single|vnd }}{% endif %}</td>
+          <td data-l="In màu, 2 mặt">{% if p.color_double is None %}<span class="none">không in</span>{% else %}{{ p.color_double|vnd }}{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">Tiệm đang cập nhật bảng giá.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="price-foot">
+      {% if extras %}
+      <div>
+        <h3>Gia công thêm</h3>
+        <ul class="extras">{% for e in extras %}<li><span>{{ e.name }}</span><b>{% if e.price %}{{ e.price|vnd }} {{ e.get_unit_display }}{% else %}miễn phí{% endif %}</b></li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      {% if papers %}
+      <form class="calc" id="calc">
+        <h3>Tính thử</h3>
+        <p>In <input id="calc-pages" type="number" min="1" max="5000" value="40" aria-label="Số trang" inputmode="numeric"> trang,
+          <input id="calc-copies" type="number" min="1" max="1000" value="1" aria-label="Số bản" inputmode="numeric"> bản,
+          <select id="calc-paper" aria-label="Loại giấy">{% for p in papers %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select>
+          <select id="calc-kind" aria-label="Màu và mặt in"></select></p>
+        <output id="calc-out" for="calc-pages calc-copies calc-paper calc-kind"></output>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="steps" id="cach-lam" aria-labelledby="steps-title">
+  <div class="band">
+    <h2 id="steps-title">Mỗi chặng, đơn của bạn lên thêm một màu mực</h2>
+    <ol>
+      <li><span class="bloom b1" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Gửi file</h3><p>Chọn giấy, màu, số bản. Thấy giá ngay trước khi gửi.</p></li>
+      <li><span class="bloom b2" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Tiệm duyệt và in</h3><p>Tiệm mở file, kiểm tra số trang rồi cho vào máy.</p></li>
+      <li><span class="bloom b3" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Báo in xong</h3><p>Trang Đơn của tôi chuyển sang Chờ lấy, kèm số tiền.</p></li>
+      <li><span class="bloom b4" aria-hidden="true">{% include "site/bloom.html" %}</span><h3>Ghé lấy</h3><p>Đọc mã đơn hoặc số điện thoại, trả tiền và nhận đồ.</p></li>
+    </ol>
+  </div>
+</section>
+
+<input type="file" id="picker" multiple hidden accept="{{ accept }}">
+
+<dialog class="auth" id="auth" aria-labelledby="auth-title">
+  <form id="auth-form" novalidate>
+    <button class="x" type="button" data-close aria-label="Đóng">&times;</button>
+    <h2 id="auth-title">Đăng ký để gửi file</h2>
+    <p class="fine" id="auth-lead">Tiệm cần tên và số điện thoại để giao đúng đồ cho bạn.</p>
+    <div class="field" data-field="name"><label for="a-name">Tên của bạn</label><input id="a-name" autocomplete="name" maxlength="150"><p class="err" id="e-name"></p></div>
+    <div class="field" data-field="phone"><label for="a-phone">Số điện thoại</label><input id="a-phone" type="tel" inputmode="tel" autocomplete="username" maxlength="150"><p class="err" id="e-phone"></p></div>
+    <div class="field" data-field="password"><label for="a-pass">Mật khẩu</label><input id="a-pass" type="password" autocomplete="new-password"><p class="err" id="e-password"></p></div>
+    <button class="btn main block" id="auth-go">Đăng ký</button>
+    <p class="swap"><span id="swap-q">Đã có tài khoản?</span> <button class="link" type="button" id="swap">Đăng nhập</button></p>
+  </form>
+</dialog>
+<div class="drop-veil" id="veil" hidden><p>Thả file vào đây</p></div>
+<div class="toast" id="toast" role="status" hidden></div>
+{% endblock %}
+{% block scripts %}
+{{ boot|json_script:"boot" }}
+<script>window.ASSETS = {pdf: "{% static 'site/vendor/pdf.min.js' %}", worker: "{% static 'site/vendor/pdf.worker.min.js' %}", orders: "{% url 'my-orders' %}"};</script>
+<script src="{% static 'site/js/price.js' %}" defer></script>
+<script src="{% static 'site/js/pages.js' %}" defer></script>
+<script src="{% static 'site/js/home.js' %}" defer></script>
+{% endblock %}

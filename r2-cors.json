@@ -1,0 +1,9 @@
+[
+  {
+    "AllowedOrigins": ["https://innhanh.vietdon.vn", "http://localhost:8000", "http://127.0.0.1:8000"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]

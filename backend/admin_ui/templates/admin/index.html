@@ -1,0 +1,58 @@
+{% extends "admin/base_site.html" %}
+{% load static admin_ui printing_tags %}
+
+{% block bodyclass %}{{ block.super }} dashboard hv-dash{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><span>Tổng quan</span></div>{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+{% print_dashboard as d %}
+<div class="hv-page">
+  <header class="pn-hero">
+    <div class="pn-border" aria-hidden="true"><img src="{% static 'site/img/border-y.svg' %}" alt=""><img src="{% static 'site/img/border-m.svg' %}" alt=""><img src="{% static 'site/img/border-c.svg' %}" alt=""><img src="{% static 'site/img/border-k.svg' %}" alt=""></div>
+    <div class="pn-hero-text">
+      <p>{% today_label %}</p>
+      <h1>{% greeting %}, {% firstof user.first_name user.get_username %}</h1>
+      <p>{% if d.pending %}Có {{ d.pending }} đơn đang chờ bạn duyệt.{% else %}Không có đơn nào chờ duyệt.{% endif %}</p>
+      {% if perms.printing.view_order %}<a class="hv-btn hv-btn-primary" href="{% url 'admin:printing_order_desk' %}">{% icon 'clipboard' %}Mở bàn in</a>{% endif %}
+    </div>
+  </header>
+
+  {% if perms.printing.view_order %}
+  <section class="pn-stats" aria-label="Số liệu hôm nay">
+    <article{% if d.pending %} class="is-hot"{% endif %}><p>Chờ duyệt</p><strong>{{ d.pending }}</strong><small>{{ d.new_today }} đơn mới hôm nay</small></article>
+    <article><p>Đang in</p><strong>{{ d.printing }}</strong><small>đơn trong máy</small></article>
+    <article><p>Chờ khách lấy</p><strong>{{ d.ready }}</strong><small>đơn đã in xong</small></article>
+    <article><p>Thu hôm nay</p><strong>{{ d.money_today }}</strong><small>từ các đơn đã giao</small></article>
+  </section>
+
+  <div class="pn-two">
+    <section class="pn-panel">
+      <header><h2>Đơn chờ lâu nhất</h2><a href="{% url 'admin:printing_order_desk' %}">Bàn in</a></header>
+      <ul class="pn-queue">
+        {% for o in d.queue %}
+        <li>
+          <a href="{% url 'admin:printing_order_change' o.pk %}"><b>{{ o.customer.first_name|default:o.customer.username }}</b> · {{ o.reference }}</a>
+          <span>{{ o.files.all|length }} file · gửi lúc {{ o.created_at|when }}</span>
+          <em>{{ o.total|vnd }}</em>
+        </li>
+        {% empty %}
+        <li class="is-empty">Đơn mới sẽ hiện ở đây.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section class="pn-panel">
+      <header><h2>Doanh thu 14 ngày</h2><b>{{ d.money_total }}</b></header>
+      {% include "admin/includes/hv_columns.html" with chart=d.chart label="Doanh thu từng ngày trong 14 ngày qua" %}
+    </section>
+  </div>
+  {% endif %}
+
+  <section class="pn-links" aria-label="Việc hay làm">
+    {% if perms.printing.change_paper %}<a href="{% url 'admin:printing_paper_changelist' %}">{% icon 'tag' %}<span><b>Sửa bảng giá in</b><small>Giá 1 mặt, 2 mặt, đen trắng, màu</small></span></a>{% endif %}
+    {% if perms.printing.change_extra %}<a href="{% url 'admin:printing_extra_changelist' %}">{% icon 'layers' %}<span><b>Sửa giá gia công</b><small>Đóng ghim, gáy lò xo, ép plastic</small></span></a>{% endif %}
+    {% if perms.printing.change_shop %}<a href="{% url 'admin:printing_shop_changelist' %}">{% icon 'store' %}<span><b>Thông tin tiệm</b><small>Địa chỉ, giờ mở cửa, tạm ngưng nhận đơn</small></span></a>{% endif %}
+    {% if perms.printing.view_customer %}<a href="{% url 'admin:printing_customer_changelist' %}">{% icon 'users' %}<span><b>Khách hàng</b><small>{{ d.customers|digits }} người đã đăng ký</small></span></a>{% endif %}
+  </section>
+</div>
+{% endblock %}

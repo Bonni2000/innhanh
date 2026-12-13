@@ -1,0 +1,49 @@
+{% load static %}<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{{ shop.name }}: gửi file online, ghé lấy bản in{% endblock %}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="{{ shop.intro|default:'Gửi file PDF, Word, ảnh để in và ghé lấy khi xong.' }}">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="{{ shop.name }}">
+<meta property="og:description" content="{{ shop.intro }}">
+<link rel="icon" type="image/svg+xml" href="{% static 'site/img/favicon.svg' %}">
+<link rel="preload" href="{% static 'site/fonts/yeseva-one-vietnamese-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{% static 'site/css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'site/css/site.css' %}">
+{% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Tới nội dung chính</a>
+{% if shop.notice %}<p class="notice">{{ shop.notice }}</p>{% endif %}
+<header class="top">
+  <a class="logo" href="{% url 'home' %}"><img src="{% static 'site/img/favicon.svg' %}" alt="" width="34" height="34">{{ shop.name }}</a>
+  <nav aria-label="Chính">
+    <a class="wide" href="{% url 'home' %}#bang-gia">Bảng giá</a>
+    <a class="wide" href="{% url 'home' %}#cach-lam">Cách gửi in</a>
+    {% if user.is_authenticated %}
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Quản trị</a>{% endif %}
+      <a href="{% url 'my-orders' %}">Đơn của tôi</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Thoát</button></form>
+    {% else %}
+      <button class="btn small" type="button" data-auth="login">Đăng nhập</button>
+    {% endif %}
+  </nav>
+</header>
+<main id="main">{% block main %}{% endblock %}</main>
+<footer class="foot">
+  <div class="foot-in">
+    <p class="foot-name">{{ shop.name }}</p>
+    <dl>
+      {% if shop.address %}<div><dt>Địa chỉ</dt><dd>{% if shop.map_url %}<a href="{{ shop.map_url }}" target="_blank" rel="noopener">{{ shop.address }}</a>{% else %}{{ shop.address }}{% endif %}</dd></div>{% endif %}
+      {% if shop.hours %}<div><dt>Giờ mở cửa</dt><dd>{{ shop.hours }}</dd></div>{% endif %}
+      {% if shop.phone %}<div><dt>Điện thoại</dt><dd><a href="tel:{{ shop.phone }}">{{ shop.phone }}</a></dd></div>{% endif %}
+      {% if shop.zalo %}<div><dt>Zalo</dt><dd><a href="{{ shop.zalo }}" target="_blank" rel="noopener">Nhắn tiệm qua Zalo</a></dd></div>{% endif %}
+      <div><dt>File của bạn</dt><dd>Chỉ bạn và tiệm mở được.{% if shop.keep_days %} Tự xoá {{ shop.keep_days }} ngày sau khi đơn kết thúc.{% endif %}</dd></div>
+    </dl>
+  </div>
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

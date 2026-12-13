@@ -1,0 +1,171 @@
+import io
+import json
+import shutil
+import tempfile
+from datetime import timedelta
+from pathlib import Path
+
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from printing.cleanup import clean
+from printing.models import Extra, Order, OrderFile, Paper
+from printing.views import clean_phone
+
+MEDIA = Path(tempfile.mkdtemp())
+
+
+@override_settings(MEDIA_ROOT=MEDIA)
+class Flow(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        self.a4 = Paper.objects.get(name="A4 thường")  # 500 / 800 / 2000 / 3500
+        self.photo = Paper.objects.get(name="Giấy ảnh A4")  # chỉ in màu 1 mặt
+        self.spiral = Extra.objects.get(name__startswith="Gáy")  # 15000 mỗi bản
+        self.join("0901234567")
+
+    def api(self, url, body=None):
+        response = self.client.post(url, json.dumps(body or {}), content_type="application/json")
+        return response.status_code, response.json()
+
+    def join(self, phone):
+        return self.api("/api/register/", {"name": "Lan Anh", "phone": phone, "password": "matkhau1"})
+
+    def upload(self, name="Báo cáo.pdf", data=b"%PDF-1.4 thu"):
+        status, ticket = self.api("/api/uploads/", {"name": name, "size": len(data)})
+        self.assertEqual(status, 201, ticket)
+        self.assertEqual(self.client.put(ticket["url"], data, content_type=ticket["headers"]["Content-Type"]).status_code, 200)
+        return ticket["id"]
+
+    def line(self, pk, **extra):
+        return {"id": pk, "paper": self.a4.pk, "color": "bw", "sides": 2, "pages": 7, "copies": 3, "extras": [], **extra}
+
+    def order(self, *lines, **extra):
+        return self.api("/api/orders/", {"files": list(lines), **extra})
+
+    def staff(self):
+        call_command("bootstrap", stdout=io.StringIO())
+        user = User.objects.create_superuser("chu", password="matkhau1")
+        self.client.force_login(user)
+
+    def test_phone(self):
+        self.assertEqual(clean_phone("+84 901.234.567"), "0901234567")
+        self.assertIsNone(clean_phone("12345"))
+
+    def test_register_twice_and_login(self):
+        self.assertEqual(self.join("0901234567")[0], 409)
+        self.client.logout()
+        self.assertEqual(self.api("/api/login/", {"phone": "84901234567", "password": "matkhau1"})[0], 200)
+        self.assertEqual(self.api("/api/login/", {"phone": "0901234567", "password": "sai"})[0], 400)
+
+    def test_order_is_priced_by_the_server(self):
+        pk = self.upload()
+        status, data = self.order(self.line(pk, extras=[self.spiral.pk], total=1))
+        self.assertEqual(status, 201, data)
+        # 7 trang 2 mặt = 4 tờ × 3 bản × 800 + 3 gáy × 15.000
+        self.assertEqual(data["total"], 4 * 3 * 800 + 3 * 15000)
+        self.assertContains(self.client.get("/don-cua-toi/"), data["reference"])
+
+    def test_price_change_keeps_old_orders(self):
+        _, data = self.order(self.line(self.upload()))
+        Paper.objects.filter(pk=self.a4.pk).update(bw_double=99999)
+        order = Order.objects.get(reference=data["reference"])
+        item = order.files.get()
+        item.pages = 2
+        item.reprice()
+        item.save()
+        order.update_total()
+        self.assertEqual(order.total, 1 * 3 * 800)
+
+    def test_refusals(self):
+        self.assertEqual(self.api("/api/uploads/", {"name": "virus.exe", "size": 5})[0], 400)
+        self.assertEqual(self.api("/api/uploads/", {"name": "to.pdf", "size": 10**12})[0], 400)
+        pk = self.upload()
+        self.assertEqual(self.order(self.line(pk, paper=self.photo.pk))[0], 400)
+        self.assertEqual(self.order(self.line(pk, pages=0))[0], 400)
+        self.assertEqual(self.order(self.line(pk), pickupAt="2020-01-01T08:00")[0], 400)
+        self.assertEqual(self.order(self.line(pk))[0], 201)
+        self.assertEqual(self.order(self.line(pk))[0], 409)  # gửi lại cùng file
+        _, ticket = self.api("/api/uploads/", {"name": "chua-len.pdf", "size": 9})
+        self.assertEqual(self.order(self.line(ticket["id"]))[0], 409)
+
+    def test_strangers_cannot_touch_files(self):
+        pk = self.upload()
+        self.assertEqual(self.client.get(f"/tep/{pk}/").status_code, 200)
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/tep/{pk}/").status_code, 302)
+        self.join("0912345678")
+        self.assertEqual(self.client.get(f"/tep/{pk}/").status_code, 404)
+        self.assertEqual(self.order(self.line(pk))[0], 409)
+
+    def test_cancel_only_while_pending(self):
+        _, data = self.order(self.line(self.upload()))
+        order = Order.objects.get(reference=data["reference"])
+        Order.objects.filter(pk=order.pk).update(status="printing")
+        self.assertEqual(self.api(f"/api/orders/{order.pk}/cancel/")[0], 409)
+        Order.objects.filter(pk=order.pk).update(status="pending")
+        self.assertEqual(self.api(f"/api/orders/{order.pk}/cancel/")[0], 200)
+
+    def test_desk(self):
+        _, data = self.order(self.line(self.upload()), note="Cần gấp")
+        order = Order.objects.get(reference=data["reference"])
+        self.assertEqual(self.client.get("/admin/printing/order/ban-in/").status_code, 302)  # khách không vào được
+        self.staff()
+        self.assertContains(self.client.get("/admin/printing/order/ban-in/"), "Cần gấp")
+        move = f"/admin/printing/order/ban-in/{order.pk}/"
+        self.client.post(move, {"from": "pending", "status": "rejected", "message": ""})
+        order.refresh_from_db()
+        self.assertEqual(order.status, "pending")  # từ chối phải có lý do
+        for before, after in (("pending", "printing"), ("printing", "ready"), ("ready", "done")):
+            self.client.post(move, {"from": before, "status": after})
+            order.refresh_from_db()
+            self.assertEqual(order.status, after)
+        self.assertIsNotNone(order.closed_at)
+
+    def test_admin_pages_open_and_edits_reprice(self):
+        _, data = self.order(self.line(self.upload()))
+        order = Order.objects.get(reference=data["reference"])
+        item = order.files.get()
+        self.staff()
+        for url in ("", "printing/order/", f"printing/order/{order.pk}/change/", f"printing/order/{order.pk}/phieu/", "printing/paper/",
+                    "printing/paper/add/", "printing/extra/", "printing/shop/1/change/", "printing/customer/",
+                    f"printing/customer/{order.customer_id}/change/", f"printing/customer/{order.customer_id}/password/",
+                    "auth/user/", "auth/user/add/", "auth/group/", "printing/"):
+            with self.subTest(url):
+                self.assertEqual(self.client.get("/admin/" + url).status_code, 200)
+        response = self.client.post(f"/admin/printing/order/{order.pk}/change/", {
+            "status": "pending", "staff_message": "", "adjustment": "-1000",
+            "files-TOTAL_FORMS": 1, "files-INITIAL_FORMS": 1, "files-MIN_NUM_FORMS": 0, "files-MAX_NUM_FORMS": 0,
+            "files-0-id": item.pk, "files-0-order": order.pk, "files-0-paper": self.a4.pk, "files-0-color": "color",
+            "files-0-sides": 1, "files-0-pages": 10, "files-0-copies": 1})
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.total, 10 * 2000 - 1000)
+
+    def test_new_staff_can_sign_in_to_admin(self):
+        self.staff()
+        self.client.post("/admin/auth/user/add/", {"username": "ti", "usable_password": "true", "password1": "matkhau1", "password2": "matkhau1"})
+        self.assertTrue(User.objects.get(username="ti").is_staff)
+
+    def test_cleanup(self):
+        _, data = self.order(self.line(self.upload()))
+        orphan = self.upload("bo-quen.pdf")
+        old = timezone.now() - timedelta(days=31)
+        Order.objects.filter(reference=data["reference"]).update(status="done", closed_at=old)
+        OrderFile.objects.filter(pk=orphan).update(created_at=old)
+        paths = [MEDIA / key for key in OrderFile.objects.values_list("key", flat=True)]
+        self.assertTrue(all(p.is_file() for p in paths))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(clean(), 2)
+        self.assertFalse(any(p.is_file() for p in paths))
+        self.assertContains(self.client.get("/don-cua-toi/"), data["reference"])
+
+    def test_home_and_health(self):
+        self.assertContains(self.client.get("/"), "A4 thường")
+        self.assertEqual(self.client.get("/khong-co/").status_code, 404)

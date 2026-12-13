@@ -1,0 +1,27 @@
+{% load printing_tags %}<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Phiếu {{ o.reference }}</title>
+<style>
+  @page { size: 80mm auto; margin: 4mm; }
+  body { width: 72mm; margin: 0 auto; padding: 4mm 0; color: #000; font: 13px/1.45 Arial, sans-serif; }
+  h1 { margin: 2mm 0; font-size: 34px; line-height: 1; letter-spacing: 1px; }
+  p { margin: 1mm 0; } ul { margin: 3mm 0; padding: 0; list-style: none; }
+  li { padding: 2mm 0; border-top: 1px dashed #000; overflow-wrap: anywhere; }
+  .row { display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; border-top: 2px solid #000; padding-top: 2mm; }
+  button { margin-top: 6mm; padding: 10px 18px; font: inherit; } @media print { button { display: none; } }
+</style>
+</head>
+<body>
+<p>{{ shop.name }}</p>
+<h1>{{ o.reference }}</h1>
+<p><b>{{ o.customer.first_name|default:o.customer.username }}</b> · {{ o.customer.username }}</p>
+<p>Gửi {{ o.created_at|when }}{% if o.pickup_at %}<br>Hẹn lấy {{ o.pickup_at|when }}{% endif %}</p>
+<ul>{% for f in o.files.all %}<li><b>{{ f.name }}</b><br>{{ f.spec }}{% if f.extras %}<br>{{ f.extras_text }}{% endif %}{% if f.note %}<br>Dặn: {{ f.note }}{% endif %}</li>{% endfor %}</ul>
+{% if o.note %}<p>Khách dặn: {{ o.note|linebreaksbr }}</p>{% endif %}
+<p class="row"><span>Thu</span><span>{{ o.total|vnd }}</span></p>
+<button onclick="print()">In phiếu này</button>
+<script>addEventListener("load", () => print());</script>
+</body>
+</html>

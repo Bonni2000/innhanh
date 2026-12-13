@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: innhanh
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate && python manage.py bootstrap
+    # một tiến trình, nhiều luồng: vừa 512 MB RAM của gói free, file nặng đi thẳng lên R2
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 60
+    healthCheckPath: /health/
+    domains:
+      - innhanh.vietdon.vn
+    # Cách nhanh: Environment -> Add from .env -> dán backend/.env.prod
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: innhanh.vietdon.vn
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://innhanh.vietdon.vn
+      - key: DB_SSLMODE
+        value: require
+      - key: DB_SCHEMA
+        value: innhanh
+      - key: DATABASE_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: innhanh
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

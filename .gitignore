@@ -1,0 +1,70 @@
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+!**/.env.example
+!**/.env.*.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+!**/.dev.vars.example
+*.pem
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.db
+*.log
+.venv/
+venv/
+env/
+backend/staticfiles/
+backend/media/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.sqlite3-*
+*.db-wal
+*.db-shm
+
+# Node.js / Next.js
+node_modules/
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+.wrangler/
+.turbo/
+
+# Heavy source material: the client's original photos and the exported AI image sheets.
+# Kept on disk for the image scripts (npm run images), never committed. The optimised
+# output in website/public/img is what the site ships and what is committed.
+website/_reference/
+website/scripts/ai-src/
+
+# Local QA output
+website/qa/
+
+# Archives and editors / operating systems
+*.zip
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# The website build settings hold no secrets (they end up in the browser): committed, so Cloudflare
+# Pages builds the live site with no dashboard setup.
+!website/.env.production
+
+# keys handed over in a scratch note: never committed
+note.txt
+!website/.env.development

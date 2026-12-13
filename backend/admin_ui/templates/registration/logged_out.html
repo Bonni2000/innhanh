@@ -1,0 +1,40 @@
+{% load static admin_ui i18n %}<!DOCTYPE html>
+{% comment %}
+   ==================================================================
+   ==   @ Henvo                                                    ==
+   ==   @ author: Mai Quoc Viet                                    ==
+   ==   @ project: knowledge                                       ==
+   ==   @ copyright: (c) 2026 Henvo. All rights reserved.          ==
+   ==================================================================
+{% endcomment %}
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Đã đăng xuất · {{ site_title|default:"Admin" }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="NONE,NOARCHIVE">
+<script src="{% static 'admin_ui/js/admin-theme.js' %}"></script>
+<link rel="icon" type="image/svg+xml" href="{% static 'site/img/favicon.svg' %}">
+<link rel="stylesheet" href="{% static 'admin_ui/css/admin.css' %}">
+<link rel="stylesheet" href="{% static 'admin_ui/css/innhanh.css' %}">
+<script src="{% static 'admin_ui/js/admin.js' %}" defer></script>
+</head>
+<body class="hv-admin hv-login hv-login-single">
+  <main class="hv-login-panel" id="content-start">
+    <div class="hv-login-top">
+      <span class="pn-logo"><img src="{% static 'site/img/favicon.svg' %}" alt="" width="36" height="36">In Nhanh</span>
+      <button type="button" class="hv-icon-btn hv-theme-toggle" data-hv-theme-toggle
+              aria-label="Đổi nền sáng hoặc tối" title="Đổi nền">
+        {% icon 'moon' 'hv-show-light' %}{% icon 'sun' 'hv-show-dark' %}
+      </button>
+    </div>
+    <div class="hv-login-card hv-login-done">
+      <span class="hv-login-done-mark">{% icon 'check' %}</span>
+      <h1>Bạn đã đăng xuất</h1>
+      <p class="hv-login-lead">Hẹn gặp lại bạn.</p>
+      <a class="hv-btn hv-btn-primary hv-btn-block" href="{% url 'admin:index' %}">Đăng nhập lại {% icon 'arrow-right' %}</a>
+    </div>
+    <p class="hv-login-foot">© {% now "Y" %}</p>
+  </main>
+</body>
+</html>

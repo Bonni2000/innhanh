@@ -1,0 +1,11 @@
+{% extends "admin/base.html" %}
+{% comment %}
+   ==================================================================
+   ==   @ Henvo                                                    ==
+   ==   @ author: Mai Quoc Viet                                    ==
+   ==   @ project: knowledge                                       ==
+   ==   @ copyright: (c) 2026 Henvo. All rights reserved.          ==
+   ==================================================================
+{% endcomment %}
+
+{% block title %}{% if subtitle and not cl %}{{ subtitle }} · {% endif %}{% if cl %}{{ cl.model_admin.list_title|default:title }}{% else %}{{ title }}{% endif %} · {{ site_title|default:"Admin" }}{% endblock %}

@@ -1,0 +1,21 @@
+{% load static %}<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>{{ title }} · In Nhanh</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="{% static 'site/img/favicon.svg' %}">
+<link rel="stylesheet" href="{% static 'site/css/fonts.css' %}">
+<link rel="stylesheet" href="{% static 'site/css/site.css' %}">
+</head>
+<body class="error">
+<main>
+  <span class="bloom b2" aria-hidden="true">{% include "site/bloom.html" %}</span>
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ line }}</p>
+  <p class="row"><a class="btn main" href="/">Về trang chủ</a></p>
+  <p class="fine">Mã lỗi {{ status }}</p>
+</main>
+</body>
+</html>

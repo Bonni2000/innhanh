@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+{% load static admin_ui printing_tags %}
+{% block bodyclass %}{{ block.super }} pn-desk{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Tổng quan</a> &rsaquo; Bàn in</div>{% endblock %}
+{% block content_subtitle %}<p class="pn-sub">Đơn cũ nhất nằm trên cùng. Trang tự cập nhật mỗi 15 giây.</p>{% endblock %}
+{% block content %}
+<div class="pn-board" id="board" data-pending="{{ columns.0.orders|length }}">
+  {% for col in columns %}
+  <section class="pn-col is-{{ col.status }}" aria-labelledby="col-{{ col.status }}">
+    <h2 id="col-{{ col.status }}">{{ col.title }} <span>{{ col.orders|length }}</span></h2>
+    {% for o in col.orders %}
+    <article class="pn-card" data-order="{{ o.pk }}">
+      <header>
+        <a class="pn-ref" href="{% url 'admin:printing_order_change' o.pk %}" title="Mở để sửa số trang, giá">{{ o.reference }}</a>
+        <b>{{ o.total|vnd }}</b>
+      </header>
+      <p class="pn-who"><b>{{ o.customer.first_name|default:o.customer.username }}</b> <a href="tel:{{ o.customer.username }}">{{ o.customer.username }}</a></p>
+      <p class="pn-time">Gửi {{ o.created_at|when }}{% if o.pickup_at %}<br><strong>Hẹn lấy {{ o.pickup_at|when }}</strong>{% endif %}</p>
+      <ul>
+        {% for f in o.files.all %}
+        <li>
+          {% if f.deleted_at %}<span>{{ f.name }} (file đã xoá)</span>{% else %}<a href="{% url 'open-file' f.pk %}" target="_blank" rel="noopener">{{ f.name }}</a>
+          <a class="pn-dl" href="{% url 'open-file' f.pk %}?tai=1" aria-label="Tải {{ f.name }} về">{% icon 'download' %}</a>{% endif %}
+          <p class="pn-spec"><span>{{ f.paper_name }}</span><span{% if f.color == "color" %} class="is-color"{% endif %}>{{ f.get_color_display }}</span><span{% if f.sides == 2 %} class="is-two"{% endif %}>{{ f.get_sides_display }}</span><span>{{ f.pages }} trang</span><span{% if f.copies > 1 %} class="is-many"{% endif %}>{{ f.copies }} bản</span></p>
+          {% if f.extras %}<p class="pn-extra">{{ f.extras_text }}</p>{% endif %}
+          {% if f.note %}<p class="pn-note">{{ f.note }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if o.note %}<p class="pn-note"><b>Khách dặn:</b> {{ o.note|linebreaksbr }}</p>{% endif %}
+      {% if can_move %}
+      <a class="pn-edit" href="{% url 'admin:printing_order_change' o.pk %}">Sửa số trang, giá, nhắn khách</a>
+      <form method="post" action="{% url 'admin:printing_order_move' o.pk %}">
+        {% csrf_token %}<input type="hidden" name="from" value="{{ o.status }}">
+        {% if o.status == "pending" %}
+          <button class="hv-btn hv-btn-primary" name="status" value="printing">Duyệt và in</button>
+          <button class="hv-btn hv-btn-ghost" type="button" data-reject="{{ o.reference }}" data-action="{% url 'admin:printing_order_move' o.pk %}">Từ chối</button>
+        {% elif o.status == "printing" %}
+          <button class="hv-btn hv-btn-primary" name="status" value="ready">In xong, báo khách</button>
+          <a class="hv-btn hv-btn-ghost" href="{% url 'admin:printing_order_ticket' o.pk %}" target="_blank" rel="noopener">In phiếu</a>
+          <button class="pn-back" name="status" value="pending">Trả về chờ duyệt</button>
+        {% else %}
+          <button class="hv-btn hv-btn-primary" name="status" value="done">Đã giao, thu {{ o.total|vnd }}</button>
+          <a class="hv-btn hv-btn-ghost" href="{% url 'admin:printing_order_ticket' o.pk %}" target="_blank" rel="noopener">In phiếu</a>
+          <button class="pn-back" name="status" value="printing">Chưa xong, in tiếp</button>
+        {% endif %}
+      </form>
+      {% endif %}
+    </article>
+    {% empty %}
+    <p class="pn-empty">{{ col.empty }}</p>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+
+<dialog class="pn-dialog" id="reject" aria-labelledby="reject-title">
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="from" value="pending"><input type="hidden" name="status" value="rejected">
+    <h2 id="reject-title">Từ chối đơn</h2>
+    <label for="reject-why">Lý do, khách sẽ đọc được</label>
+    <textarea id="reject-why" name="message" rows="3" maxlength="500" required></textarea>
+    <p class="pn-quick">{% for why in "File lỗi không mở được, bạn gửi lại giúp tiệm nhé.|File bị thiếu trang hoặc thiếu font, bạn lưu thành PDF rồi gửi lại nhé.|Tiệm hết loại giấy này, bạn chọn giấy khác giúp nhé."|pipes %}<button type="button">{{ why }}</button>{% endfor %}</p>
+    <div><button class="hv-btn hv-btn-danger">Từ chối đơn</button><button class="hv-btn hv-btn-ghost" type="button" data-close>Để lại</button></div>
+  </form>
+</dialog>
+<script src="{% static 'admin_ui/js/desk.js' %}" defer></script>
+{% endblock %}
