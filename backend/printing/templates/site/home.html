@@ -35,13 +35,17 @@
 <section class="desk" id="desk" hidden aria-labelledby="desk-title">
   <div class="desk-head">
     <h1 id="desk-title">Bạn muốn in thế nào?</h1>
-    <div class="row">
-      <button class="btn ghost" type="button" id="same" hidden>Áp dụng kiểu in của file đầu cho tất cả</button>
-      <button class="btn ghost" type="button" data-pick>Thêm file</button>
-    </div>
+    <button class="btn ghost" type="button" data-pick>Thêm file</button>
   </div>
   <div class="desk-grid">
-    <ul class="files" id="files"></ul>
+    <div class="files">
+      <section class="common" id="common" aria-labelledby="common-title">
+        <h2 id="common-title">Kiểu in</h2>
+        <div id="common-opts"></div>
+        <p class="hint" id="common-hint" hidden></p>
+      </section>
+      <ul class="files" id="files"></ul>
+    </div>
     <form class="slip" id="slip" novalidate>
       <h2>Phiếu in</h2>
       <ul class="slip-lines" id="slip-lines"></ul>

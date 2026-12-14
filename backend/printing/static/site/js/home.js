@@ -97,10 +97,22 @@
   document.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => picker.click()));
   picker.addEventListener("change", () => { add([...picker.files]); picker.value = ""; });
 
-  function settle(f) {
+  /* kiểu in chung cho mọi file; file nào bấm "Chỉnh riêng" (own) thì tách ra giữ kiểu của nó */
+  const common = { key: "chung", paper: boot.papers[0]?.id, sides: 1, copies: 1, extras: new Set() };
+  const followers = () => files.filter((f) => !f.own);
+
+  function settle(t) {
     /* giấy này không in số mặt đang chọn thì chuyển sang số mặt còn lại */
-    const paper = paperOf(f.paper);
-    if (Price.unit(paper, f.sides) === null && Price.unit(paper, 3 - f.sides) !== null) f.sides = 3 - f.sides;
+    const paper = paperOf(t.paper);
+    if (Price.unit(paper, t.sides) === null && Price.unit(paper, 3 - t.sides) !== null) t.sides = 3 - t.sides;
+  }
+
+  function follow(f) {
+    if (f.own) return;
+    Object.assign(f, { paper: common.paper, sides: common.sides, copies: common.copies, extras: new Set(common.extras) });
+    /* file một trang thì không có gì để in ở mặt sau, đừng tính giá 2 mặt */
+    f.oneSided = f.sides === 2 && f.pages === 1 && !f.ask && !f.reading && Price.unit(paperOf(f.paper), 1) !== null;
+    if (f.oneSided) f.sides = 1;
   }
 
   function add(list) {
@@ -113,8 +125,7 @@
       if (!boot.types.includes(ext)) { skipped.push(`“${file.name}”: tiệm chưa nhận loại file này, bạn lưu thành PDF nhé.`); continue; }
       if (!file.size) { skipped.push(`“${file.name}” là file trống.`); continue; }
       if (file.size > boot.maxMb * 1048576) { skipped.push(`“${file.name}” lớn hơn ${boot.maxMb} MB.`); continue; }
-      const f = { key: ++serial, file, ext, state: "wait", sent: 0, pages: 1, copies: 1, sides: 1, paper: boot.papers[0].id, extras: new Set(), note: "" };
-      settle(f);
+      const f = { key: ++serial, file, ext, state: "wait", sent: 0, pages: 1, picture: /^(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(ext), own: false, note: "" };
       files.push(f);
       card(f);
       f.reading = true;
@@ -132,7 +143,7 @@
     if (skipped.length) toast(skipped.join("\n"));
     if (!files.length) return;
     showDesk();
-    summary();
+    frame();
     if (signedIn) pump(); else openAuth("register");
   }
 
@@ -147,26 +158,77 @@
   /* ── một thẻ file ── */
   const size = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1).replace(".", ",") + " MB");
 
-  function segment(f, legend, name, choices) {
-    const box = el("div", { className: "seg" });
-    for (const [value, label] of choices) {
-      const input = el("input", { type: "radio", name: `${name}-${f.key}`, value });
-      input.addEventListener("change", () => { f[name] = name === "sides" ? +value : value; settle(f); refresh(f); });
-      box.append(el("label", {}, input, label));
-    }
-    return el("fieldset", { className: "opt" }, el("legend", { textContent: legend }), box);
-  }
-  function number(f, label, name, max) {
-    const id = `${name}-${f.key}`;
-    const input = el("input", { type: "number", id, min: 1, max, value: f[name], inputMode: "numeric" });
+  function number(t, label, name, max, changed) {
+    const id = `${name}-${t.key}`;
+    const input = el("input", { type: "number", id, min: 1, max, value: t[name], inputMode: "numeric" });
     input.addEventListener("input", () => {
       const value = Math.floor(+input.value);
-      f.bad = { ...f.bad, [name]: !(value >= 1 && value <= max) };
-      if (!f.bad[name]) f[name] = value;
-      if (name === "pages") { f.touched = true; f.ask = false; }
-      refresh(f);
+      t.bad = { ...t.bad, [name]: !(value >= 1 && value <= max) };
+      if (!t.bad[name]) t[name] = value;
+      if (name === "pages") { t.touched = true; t.ask = false; }
+      changed();
     });
     return el("div", { className: "opt" }, el("label", { htmlFor: id, textContent: label }), input);
+  }
+  function syncNumber(t, box, name) {
+    const input = box.querySelector("input");
+    if (document.activeElement === input) return;
+    input.value = name === "pages" && t.ask ? "" : t[name];
+    if (t.bad) t.bad[name] = false;
+  }
+
+  /* bộ nút giấy, mặt in, số bản, gia công: dùng cho bảng chung và cho file chỉnh riêng */
+  function options(t, changed) {
+    const paper = el("select", { id: `paper-${t.key}` }, ...boot.papers.map((p) => el("option", { value: p.id, textContent: p.name })));
+    paper.addEventListener("change", () => { t.paper = +paper.value; settle(t); changed(); });
+    const sides = [1, 2].map((n) => {
+      const input = el("input", { type: "radio", name: `sides-${t.key}`, value: n });
+      input.addEventListener("change", () => { t.sides = n; changed(); });
+      return input;
+    });
+    const copies = number(t, "Số bản", "copies", 1000, changed);
+    const checks = boot.extras.map((e) => {
+      const input = el("input", { type: "checkbox", value: e.id });
+      input.addEventListener("change", () => { t.extras[input.checked ? "add" : "delete"](e.id); changed(); });
+      return input;
+    });
+    const root = el("div", {},
+      el("div", { className: "opts" },
+        el("div", { className: "opt" }, el("label", { htmlFor: paper.id, textContent: "Giấy" }), paper),
+        el("fieldset", { className: "opt" }, el("legend", { textContent: "Mặt in" }),
+          el("div", { className: "seg" }, ...sides.map((input, i) => el("label", {}, input, `${i + 1} mặt`)))),
+        copies),
+      el("div", { className: "checks" }, ...boot.extras.map((e, i) => el("label", {}, checks[i],
+        el("span", {}, e.name + " ", el("small", { textContent: e.price ? `${vnd(e.price)} ${e.unitLabel}` : "miễn phí" }))))));
+    const sync = () => {
+      paper.value = t.paper;
+      for (const input of sides) {
+        input.checked = +input.value === t.sides;
+        input.disabled = Price.unit(paperOf(t.paper), +input.value) === null;
+      }
+      for (const input of checks) input.checked = t.extras.has(+input.value);
+      syncNumber(t, copies, "copies");
+    };
+    return { root, sync };
+  }
+
+  let shared;
+  if (boot.papers.length) {
+    settle(common);
+    shared = options(common, () => { followers().forEach(refresh); frame(); });
+    $("common-opts").append(shared.root);
+  }
+
+  /* bảng chung và các nút phụ thuộc vào số file đang có */
+  function frame() {
+    const mine = followers(), lone = mine.filter((f) => f.oneSided).length;
+    $("common").hidden = !mine.length;
+    $("common-title").textContent = files.length === 1 ? "Kiểu in" : mine.length === files.length ? `Kiểu in cho cả ${files.length} file` : `Kiểu in cho ${mine.length} file còn lại`;
+    $("common-hint").hidden = !lone;
+    $("common-hint").textContent = lone ? `${files.length === 1 ? "File" : `${lone} file`} chỉ có 1 trang nên in và tính giá 1 mặt. Muốn in hai ảnh lên hai mặt của một tờ, bạn ghi vào ô Dặn tiệm nhé.` : "";
+    for (const f of files) f.ui.toggle.hidden = files.length === 1 && !f.own;
+    shared.sync();
+    summary();
   }
 
   function card(f) {
@@ -183,54 +245,50 @@
       files = files.filter((other) => other !== f);
       ui.root.remove();
       showDesk();
-      summary();
+      frame();
       pump();
     });
-    ui.paper = el("select", { id: `paper-${f.key}` }, ...boot.papers.map((p) => el("option", { value: p.id, textContent: p.name })));
-    ui.paper.addEventListener("change", () => { f.paper = +ui.paper.value; settle(f); refresh(f); });
-    ui.pages = number(f, "Số trang", "pages", 5000);
-    ui.copies = number(f, "Số bản", "copies", 1000);
+    ui.pages = number(f, "Số trang", "pages", 5000, () => refresh(f));
     ui.hint = el("p", { className: "hint" });
-    ui.checks = el("div", { className: "checks" }, ...boot.extras.map((e) => {
-      const input = el("input", { type: "checkbox", value: e.id });
-      input.addEventListener("change", () => { f.extras[input.checked ? "add" : "delete"](e.id); refresh(f); });
-      return el("label", {}, input, el("span", {}, e.name + " ", el("small", { textContent: e.price ? `${vnd(e.price)} ${e.unitLabel}` : "miễn phí" })));
-    }));
-    const note = el("input", { className: "file-note", maxLength: 300, placeholder: "Dặn riêng file này, ví dụ: chỉ in trang 3 đến 10" });
+    ui.toggle = el("button", { type: "button", className: "link" });
+    ui.toggle.addEventListener("click", () => {
+      f.own = !f.own;
+      f.bad = { ...f.bad, copies: false };
+      refresh(f);
+      frame();
+    });
+    const note = el("input", { className: "file-note", maxLength: 300, placeholder: "Dặn riêng, ví dụ: chỉ in trang 3 đến 10" });
     note.setAttribute("aria-label", `Dặn riêng cho ${f.file.name}`);
     note.addEventListener("input", () => { f.note = note.value; });
+    follow(f);
+    ui.options = options(f, () => refresh(f));
+    ui.own = el("div", { className: "file-own" }, ui.options.root, note);
     ui.root = el("li", { className: "file" }, ui.thumb,
-      el("div", { className: "file-body" },
-        el("div", { className: "file-head" },
-          el("div", { className: "file-top" }, el("p", { className: "file-name", textContent: f.file.name }), remove), ui.state, ui.meter),
-        el("div", { className: "opts" },
-          el("div", { className: "opt" }, el("label", { htmlFor: `paper-${f.key}`, textContent: "Giấy" }), ui.paper),
-          segment(f, "Mặt in", "sides", [["1", "1 mặt"], ["2", "2 mặt"]]),
-          ui.pages, ui.copies, ui.hint),
-        ui.checks, note));
+      el("div", { className: "file-head" },
+        el("div", { className: "file-top" }, el("p", { className: "file-name", textContent: f.file.name }), remove),
+        ui.state, ui.meter, ui.pages, ui.hint, ui.toggle),
+      ui.own);
+    ui.pages.classList.add("file-pages");
     $("files").append(ui.root);
     refresh(f);
   }
 
   function refresh(f) {
     const { ui } = f;
-    const paper = paperOf(f.paper);
-    ui.paper.value = f.paper;
-    ui.root.querySelectorAll("input[type=radio]").forEach((input) => {
-      input.checked = +input.value === f.sides;
-      input.disabled = Price.unit(paper, +input.value) === null;
-    });
-    ui.checks.querySelectorAll("input").forEach((input) => { input.checked = f.extras.has(+input.value); });
-    for (const name of ["pages", "copies"]) {
-      const input = ui[name].querySelector("input");
-      if (document.activeElement !== input) { input.value = name === "pages" && f.ask ? "" : f[name]; if (f.bad) f.bad[name] = false; }
-    }
+    follow(f);
+    ui.options.sync();
+    ui.own.hidden = !f.own;
+    ui.toggle.textContent = f.own ? "Dùng lại kiểu in chung" : "Chỉnh riêng file này";
+    ui.toggle.setAttribute("aria-expanded", f.own);
+    /* ảnh luôn là một trang, khỏi hỏi */
+    ui.pages.hidden = f.picture && !f.ask;
+    syncNumber(f, ui.pages, "pages");
     ui.pages.classList.toggle("ask", !!f.ask);
-    ui.hint.textContent = f.warn || (f.reading ? "Đang đếm số trang…" : f.ask ? "Tiệm chưa đếm được số trang của file này. Bạn nhập giúp nhé."
-      : f.sides === 2 && f.pages > 1 ? `${f.pages} trang in 2 mặt hết ${Price.sheets(f.pages, 2)} tờ mỗi bản.` : "");
+    ui.hint.textContent = f.warn || (f.reading && !f.picture ? "Đang đếm số trang…" : f.ask ? "Tiệm chưa đếm được số trang của file này. Bạn nhập giúp nhé."
+      : f.sides === 2 && f.pages > 1 ? `In 2 mặt hết ${Price.sheets(f.pages, 2)} tờ mỗi bản.` : "");
     ui.hint.hidden = !ui.hint.textContent;
     progress(f);
-    summary();
+    frame();
   }
 
   function progress(f) {
@@ -288,7 +346,7 @@
 
   /* ── phiếu in ── */
   function problemOf() {
-    if (files.some((f) => f.bad?.pages || f.bad?.copies)) return "Có số trang hoặc số bản chưa đúng.";
+    if (files.some((f) => f.bad?.pages || (f.own ? f : common).bad?.copies)) return "Có số trang hoặc số bản chưa đúng.";
     const ask = files.find((f) => f.ask);
     if (ask) return `Bạn nhập số trang cho “${ask.file.name}” nhé.`;
     if (files.some((f) => f.state === "error")) return "Có file chưa tải lên được. Bạn bấm Thử lại hoặc bỏ file đó ra.";
@@ -298,27 +356,22 @@
 
   function summary() {
     let total = 0;
-    $("slip-lines").replaceChildren(...files.map((f) => {
-      const price = Price.line(f, paperOf(f.paper), boot.extras);
-      total += price;
-      return el("li", {}, el("span", {}, f.file.name, el("small", { textContent: `${paperOf(f.paper).name}, ${f.sides} mặt, ${f.pages} trang × ${f.copies} bản` })), el("b", { textContent: vnd(price) }));
-    }));
+    const price = (list) => list.reduce((sum, f) => sum + Price.line(f, paperOf(f.paper), boot.extras), 0);
+    const line = (title, list) => {
+      const pages = list.reduce((sum, f) => sum + f.pages, 0), [f] = list;
+      total += price(list);
+      return el("li", {}, el("span", {}, title, el("small", { textContent: `${paperOf(f.paper).name}, ${f.sides} mặt, ${pages} trang × ${f.copies} bản` })), el("b", { textContent: vnd(price(list)) }));
+    };
+    /* các file cùng kiểu in chung gộp thành một dòng, phiếu không dài theo số ảnh */
+    const groups = [1, 2].map((n) => followers().filter((f) => f.sides === n)).filter((list) => list.length);
+    $("slip-lines").replaceChildren(...groups.map((list) => line(list.length > 1 ? `${list.length} file` : list[0].file.name, list)),
+      ...files.filter((f) => f.own).map((f) => line(f.file.name, [f])));
     $("total").textContent = vnd(total);
-    $("same").hidden = files.length < 2;
     const uploading = signedIn && files.some((f) => f.state === "up" || f.state === "wait");
     $("send").textContent = sending ? "Đang gửi…" : !signedIn ? "Đăng ký để gửi đơn" : uploading ? "Đang tải file lên…" : "Gửi đơn in";
     $("send").disabled = sending || uploading;
     showProblem("");
   }
-
-  $("same").addEventListener("click", () => {
-    const [first, ...rest] = files;
-    for (const f of rest) {
-      Object.assign(f, { paper: first.paper, sides: first.sides, copies: first.copies, extras: new Set(first.extras) });
-      refresh(f);
-    }
-    toast(`Đã áp dụng kiểu in của “${first.file.name}” cho tất cả.`);
-  });
 
   $("slip").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -331,7 +384,7 @@
     try {
       const order = await post("/api/orders/", {
         note: $("note").value, pickupAt: $("pickup").value,
-        files: files.map((f) => ({ id: f.id, paper: f.paper, sides: f.sides, pages: f.pages, copies: f.copies, extras: [...f.extras], note: f.note })),
+        files: files.map((f) => ({ id: f.id, paper: f.paper, sides: f.sides, pages: f.pages, copies: f.copies, extras: [...f.extras], note: f.own ? f.note : "" })),
       });
       sent = true;
       location.href = `${ASSETS.orders}?moi=${encodeURIComponent(order.reference)}`;
