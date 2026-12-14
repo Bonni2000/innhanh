@@ -12,10 +12,12 @@ from django.db import OperationalError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from printing import telegram
 from printing.cleanup import clean
-from printing.models import Extra, Order, OrderFile, Paper
+from printing.models import Extra, Order, OrderFile, Paper, Shop
 from printing.views import clean_phone
 
+TOKEN = "123456789:" + "A" * 35
 MEDIA = Path(tempfile.mkdtemp())
 
 
@@ -175,6 +177,55 @@ class Flow(TestCase):
         with mock.patch("printing.views.connection.cursor", side_effect=OperationalError), self.assertLogs("printing.views", "ERROR"):
             self.assertEqual(self.client.get("/health/").status_code, 503)
             self.assertEqual(self.client.get("/health/live/").status_code, 200)
+
+    def test_telegram_tells_about_new_orders(self):
+        Shop.objects.update(telegram_token=TOKEN, telegram_chats="1, -2")
+        with mock.patch("printing.telegram.call") as call, mock.patch("printing.telegram.threading.Thread") as thread:
+            self.order(self.line(self.upload("a<b>.pdf")), self.line(self.upload("1.jpg"), sides=1, pages=1),
+                       self.line(self.upload("2.jpg"), sides=1, pages=1), note="Gấp & đẹp")
+            thread.call_args.kwargs["target"](*thread.call_args.kwargs["args"])
+        self.assertEqual([c.kwargs["chat_id"] for c in call.call_args_list], ["1", "-2"])
+        text = call.call_args.kwargs["text"]
+        for part in (Order.objects.get().reference, "12.600đ", "Lan Anh", "0901234567", "a&lt;b&gt;.pdf (7 trang)", "2 ảnh", "3 bản mỗi ảnh", "Gấp &amp; đẹp"):
+            self.assertIn(part, text)
+        self.assertNotIn("1.jpg", text)
+        self.assertNotIn("reply_markup", call.call_args.kwargs)  # http://testserver
+        with mock.patch("printing.telegram.call") as call:
+            telegram.send(TOKEN, ["1"], "thử", "https://innhanh.vietdon.vn/admin/")
+        self.assertIn("reply_markup", call.call_args.kwargs)
+
+    def test_broken_telegram_is_quiet_about_the_token(self):
+        with mock.patch("printing.telegram.urlopen", side_effect=OSError), mock.patch("printing.telegram.time.sleep"), \
+                self.assertLogs("printing.telegram", "WARNING") as logs:
+            telegram.send(TOKEN, ["1"], "thử")
+        self.assertEqual(len(logs.output), 3)
+        self.assertNotIn(TOKEN, "".join(logs.output))
+
+    def test_telegram_is_set_up_in_admin(self):
+        self.staff()
+        chats = [{"message": {"chat": {"id": 55, "first_name": "Chủ tiệm"}}}]
+
+        def api(token, method, **data):
+            return {"getMe": {"username": "innhanh_bot"}, "getUpdates": chats}.get(method, {})
+
+        def save(**extra):
+            form = self.client.get("/admin/printing/shop/1/change/").context["adminform"].form
+            data = {k: v for k, v in form.initial.items() if k in form.fields and v not in (None, False)}
+            with mock.patch("printing.telegram.call", side_effect=api) as call:
+                response = self.client.post("/admin/printing/shop/1/change/", {**data, **extra}, follow=True)
+            return response, [c.args[1] for c in call.call_args_list], Shop.load()
+
+        response, calls, shop = save(telegram_token="linh tinh")
+        self.assertContains(response, "Token chưa đúng")
+        response, calls, shop = save(telegram_token=f"Use this token: {TOKEN}")  # dán cả câu của BotFather cũng được
+        self.assertEqual((shop.telegram_token, shop.telegram_chats), (TOKEN, "55"))
+        self.assertEqual(calls, ["getMe", "getUpdates", "sendMessage"])
+        self.assertContains(response, "@innhanh_bot đã chạy")
+        self.assertEqual(save(phone="0900")[1], [])  # sửa ô khác thì không làm phiền
+        self.assertEqual(save(_telegram="1")[1], ["getMe", "sendMessage"])
+        chats.append({"message": {"chat": {"id": 66, "first_name": "Người lạ"}}})
+        self.assertEqual(save(telegram_chats="")[2].telegram_chats, "")  # nhiều người thì để chủ tiệm chọn
+        self.assertNotContains(self.client.get("/"), TOKEN)
 
     def test_home_and_health(self):
         self.assertContains(self.client.get("/"), "A4 thường")

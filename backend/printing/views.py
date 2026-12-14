@@ -17,13 +17,14 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
-from . import storage
+from . import storage, telegram
 from .cleanup import maybe_clean
 from .models import Extra, Order, OrderFile, Paper, Shop
 
@@ -317,6 +318,7 @@ def order_create(request):
             item.order = order
             item.save()
         order.update_total()
+    telegram.announce(order, ready, request.build_absolute_uri(reverse("admin:printing_order_desk")))
     return JsonResponse({"reference": order.reference, "total": order.total}, status=201)
 
 

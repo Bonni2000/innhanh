@@ -1,3 +1,6 @@
+import re
+
+from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.sites import NotRegistered
 from django.contrib.auth.admin import UserAdmin
@@ -11,6 +14,7 @@ from django.utils.html import format_html
 
 from admin_ui.templatetags.admin_ui import status_tone
 
+from . import telegram
 from .models import Customer, Extra, Order, OrderFile, Paper, Shop, vnd
 from .templatetags.printing_tags import when
 
@@ -59,13 +63,72 @@ class ExtraAdmin(admin.ModelAdmin):
         return super().changelist_view(request, {**(extra_context or {}), "subtitle": note})
 
 
+class ShopForm(forms.ModelForm):
+    def clean_telegram_token(self):
+        text = self.cleaned_data["telegram_token"].strip()
+        if not text:
+            return ""
+        found = re.search(r"\d{6,}:[\w-]{30,}", text)
+        if not found:
+            raise forms.ValidationError("Token chưa đúng. Token có dạng 123456789:AAE… do @BotFather gửi.")
+        return found.group()
+
+    def clean_telegram_chats(self):
+        chats = telegram.chat_ids(self.cleaned_data["telegram_chats"])
+        if not all(re.fullmatch(r"-?\d+|@\w+", chat) for chat in chats):
+            raise forms.ValidationError("Chat id là một dãy số, ví dụ 123456789, nhóm thì có dấu trừ phía trước.")
+        return ", ".join(chats)
+
+
 @admin.register(Shop)
 class ShopAdmin(admin.ModelAdmin):
+    form = ShopForm
+    readonly_fields = ("telegram_test",)
     fieldsets = (
         ("Trang chủ", {"fields": ("name", "headline", "intro", "notice", "accepting")}),
         ("Liên hệ", {"description": "Ô nào để trống thì trang khách không hiện.", "fields": ("address", "map_url", "hours", "phone", "zalo")}),
+        ("Telegram báo đơn", {
+            "description": "Có đơn mới thì bot nhắn cho bạn. Mở bot bấm Start trước (hoặc thêm bot vào nhóm rồi nhắn /start), "
+                           "dán token vào đây và lưu, web tự kết nối rồi gửi một tin thử.",
+            "fields": ("telegram_token", "telegram_chats", "telegram_test"),
+        }),
         ("File", {"fields": ("max_file_mb", "keep_days")}),
     )
+
+    @admin.display(description="kiểm tra")
+    def telegram_test(self, obj):
+        # type="button": để phím Enter ở các ô khác vẫn chỉ là Lưu
+        return format_html('<input type="hidden" name="_telegram" value="1" disabled><button type="button" class="button" '
+                           'onclick="this.previousElementSibling.disabled=false;this.form.requestSubmit()">{}</button>', "Lưu và gửi tin thử")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        changed = {"telegram_token", "telegram_chats"} & set(form.changed_data)
+        if obj.telegram_token and (changed or "_telegram" in request.POST or not obj.telegram_chats):
+            self.connect_telegram(request, obj)
+        elif "_telegram" in request.POST:
+            messages.warning(request, "Bạn dán token của bot vào trước nhé.")
+
+    def connect_telegram(self, request, shop):
+        try:
+            bot = telegram.call(shop.telegram_token, "getMe")["username"]
+            if not shop.telegram_chats:
+                chats = telegram.find_chats(shop.telegram_token)
+                if not chats:
+                    return messages.warning(request, f"Đã nhận bot @{bot}, còn một bước: mở t.me/{bot} bấm Start, rồi quay lại đây bấm Lưu và gửi tin thử.")
+                if len(chats) > 1:  # không tự chọn, kẻo thông tin khách tới nhầm người
+                    names = "; ".join(f"{title}: {pk}" for pk, title in chats.items())
+                    return messages.warning(request, f"Có nhiều nơi đã nhắn cho bot. Bạn chép số của nơi cần nhận vào ô chat id rồi lưu lại. {names}")
+                shop.telegram_chats = next(iter(chats))
+                shop.save(update_fields=["telegram_chats"])
+            for chat in telegram.chat_ids(shop.telegram_chats):
+                telegram.call(shop.telegram_token, "sendMessage", chat_id=chat, text=f"{shop.name}: đã kết nối. Có đơn mới bot sẽ báo ở đây.")
+        except telegram.TelegramError as exc:
+            hint = "Token sai hoặc đã bị thu hồi." if str(exc).startswith(("401", "404")) else \
+                "Bot chưa nhắn được tới chat id này: bạn mở bot bấm Start, hoặc xoá trống ô chat id để web tự tìm." if str(exc).startswith(("400", "403")) else \
+                "Bạn bấm thử lại sau ít phút nhé."
+            return messages.error(request, f"Đã lưu nhưng bot chưa chạy. {hint} (Telegram: {exc})")
+        messages.success(request, f"Bot @{bot} đã chạy, tin thử vừa gửi vào Telegram của bạn.")
 
     def has_add_permission(self, request):
         return False

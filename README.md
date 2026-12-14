@@ -6,16 +6,24 @@ Một server Django lo tất cả: `/` cho khách, `/admin/` cho tiệm. File đ
 
 ## Chạy trên máy
 
+Cần Python 3.12 và GNU make (Node chỉ dùng cho `make help`). Kéo code về rồi:
+
 ```
-make setup    # lần đầu: thư viện, database, admin
-make demo     # chạy thử ở http://localhost:8001, SQLite + file trên máy, không đụng dữ liệu thật
-make run      # chạy ở http://localhost:8000 với backend/.env
-make test
-make help     # mọi lệnh khác
+make run
 ```
 
-Nếu `backend/.env` có `DATABASE_URL` và `R2_*` thật thì `make run` dùng dữ liệu thật.
-Thêm `env=prod` để chạy lệnh với `backend/.env.prod`, ví dụ `make superuser env=prod`.
+Lần đầu lệnh này tự tạo `backend/.env` từ `.env.example`, cài thư viện, tạo database và tài khoản admin. Không cần khoá nào:
+
+- Web ở http://localhost:8000, admin ở `/admin/` (`admin` / `innhanh123`).
+- Database là `backend/db.sqlite3`, file khách gửi nằm trong `backend/media`. Xoá hai thứ đó là về lại từ đầu.
+
+`make test` chạy test, `make help` xem mọi lệnh khác.
+
+Khoá thật chỉ nằm trong `backend/.env.prod` (mẫu: `.env.prod.example`). Thêm `env=prod` để chạy một lệnh lên database thật, ví dụ `make changepassword user=admin env=prod`.
+
+## Báo đơn mới qua Telegram
+
+Làm hết trong `/admin/`, mục Thông tin tiệm > Telegram báo đơn: nhắn @BotFather lệnh `/newbot`, bấm Start ở bot vừa tạo, dán token rồi lưu. Web tự tìm chat id và gửi tin thử. Xoá token là tắt báo.
 
 ## Đưa lên Render
 
@@ -34,7 +42,7 @@ Thêm `env=prod` để chạy lệnh với `backend/.env.prod`, ví dụ `make s
 - **Bàn in**: đơn chờ duyệt, đang in, chờ lấy. Mở file, duyệt, báo khách, thu tiền.
 - **Bảng giá in**: giá mỗi tờ cho 1 mặt, 2 mặt (tiệm chỉ in đen trắng). Ô trống là không nhận in kiểu đó.
 - **Gia công thêm**: đóng ghim.
-- **Thông tin tiệm**: địa chỉ, giờ mở cửa, câu chữ trang chủ, tạm ngưng nhận đơn, số ngày giữ file.
+- **Thông tin tiệm**: địa chỉ, giờ mở cửa, câu chữ trang chủ, tạm ngưng nhận đơn, số ngày giữ file, bot Telegram báo đơn.
 
 Đơn đã gửi giữ giá lúc gửi, sửa bảng giá không làm đổi đơn cũ.
 

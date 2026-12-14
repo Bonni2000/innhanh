@@ -2,8 +2,10 @@
 
 ifeq ($(OS),Windows_NT)
 PYTHON := backend/.venv/Scripts/python.exe
+SYSTEM_PYTHON := python
 else
 PYTHON := backend/.venv/bin/python
+SYSTEM_PYTHON := python3
 endif
 
 # Thêm env=prod để chạy lệnh lên database / R2 thật (đọc backend/.env.prod), ví dụ: make migrate env=prod
@@ -11,26 +13,33 @@ ifeq ($(env),prod)
 export DJANGO_ENV_FILE := .env.prod
 endif
 export PYTHONUTF8 := 1
+port ?= 8000
 
-.PHONY: help setup install run demo migrate makemigrations bootstrap superuser changepassword r2 clean-files flowers shell check test collectstatic
+.PHONY: help setup install run migrate makemigrations bootstrap superuser changepassword r2 clean-files flowers shell check test collectstatic
 
 help: ## Xem danh sach lenh.
 	@node scripts/make-help.mjs
 
-setup: install migrate bootstrap ## Cai dat lan dau: thu vien, database, admin.
+setup: backend/.env install migrate bootstrap ## Cai dat lan dau, khong chay web (make run da tu lam viec nay).
 
-install: ## Tao backend/.venv va cai thu vien Python.
-	python -m venv backend/.venv
+# Chi cai lai khi chua co .venv hoac requirements.txt thay doi.
+INSTALLED := backend/.venv/installed
+install: $(INSTALLED) ## Tao backend/.venv va cai thu vien Python.
+
+$(PYTHON):
+	$(SYSTEM_PYTHON) -m venv backend/.venv
+
+$(INSTALLED): backend/requirements.txt | $(PYTHON)
 	$(PYTHON) -m pip install -r backend/requirements.txt
+	$(PYTHON) scripts/prepare.py installed
 
-run: ## Chay web tai http://localhost:8000 (admin: /admin/).
-	$(PYTHON) backend/manage.py runserver 127.0.0.1:8000
+backend/.env:
+	$(SYSTEM_PYTHON) scripts/prepare.py env
 
-demo: export DJANGO_ENV_FILE := .env.demo.example
-demo: ## Chay thu tai http://localhost:8001 voi SQLite, khong dung Supabase va R2 that.
+run: backend/.env install ## Chay web tai http://localhost:8000 (admin: /admin/), tu cai dat neu la lan dau.
 	$(PYTHON) backend/manage.py migrate
 	$(PYTHON) backend/manage.py bootstrap
-	$(PYTHON) backend/manage.py runserver 127.0.0.1:8001
+	$(PYTHON) backend/manage.py runserver 127.0.0.1:$(port)
 
 migrate: ## Cap nhat database (them env=prod cho database that).
 	$(PYTHON) backend/manage.py migrate

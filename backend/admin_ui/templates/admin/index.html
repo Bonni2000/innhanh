@@ -51,7 +51,7 @@
   <section class="pn-links" aria-label="Việc hay làm">
     {% if perms.printing.change_paper %}<a href="{% url 'admin:printing_paper_changelist' %}">{% icon 'tag' %}<span><b>Sửa bảng giá in</b><small>Giá in 1 mặt, 2 mặt</small></span></a>{% endif %}
     {% if perms.printing.change_extra %}<a href="{% url 'admin:printing_extra_changelist' %}">{% icon 'layers' %}<span><b>Sửa giá gia công</b><small>Đóng ghim</small></span></a>{% endif %}
-    {% if perms.printing.change_shop %}<a href="{% url 'admin:printing_shop_changelist' %}">{% icon 'store' %}<span><b>Thông tin tiệm</b><small>Địa chỉ, giờ mở cửa, tạm ngưng nhận đơn</small></span></a>{% endif %}
+    {% if perms.printing.change_shop %}<a href="{% url 'admin:printing_shop_changelist' %}">{% icon 'store' %}<span><b>Thông tin tiệm</b><small>Địa chỉ, giờ mở cửa, Telegram báo đơn</small></span></a>{% endif %}
     {% if perms.printing.view_customer %}<a href="{% url 'admin:printing_customer_changelist' %}">{% icon 'users' %}<span><b>Khách hàng</b><small>{{ d.customers|digits }} người đã đăng ký</small></span></a>{% endif %}
   </section>
 </div>

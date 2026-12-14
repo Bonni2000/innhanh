@@ -86,6 +86,10 @@ class Shop(models.Model):
                                               validators=[MinValueValidator(1), MaxValueValidator(2000)])
     keep_days = models.PositiveIntegerField("tự xoá file sau (ngày)", default=30, validators=[MaxValueValidator(3650)],
                                             help_text="Tính từ lúc đơn kết thúc (đã lấy, từ chối, huỷ). 0 = không tự xoá.")
+    telegram_token = models.CharField("token của bot", max_length=100, blank=True,
+                                      help_text="Nhắn @BotFather lệnh /newbot để lấy. Xoá trống là tắt báo đơn.")
+    telegram_chats = models.CharField("chat id nhận tin", max_length=200, blank=True,
+                                      help_text="Để trống, web tự tìm sau khi bạn bấm Start ở bot. Nhiều nơi nhận thì cách nhau dấu phẩy.")
     cleaned_at = models.DateTimeField(null=True, editable=False)
 
     class Meta:
