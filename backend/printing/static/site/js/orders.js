@@ -18,7 +18,8 @@
     }
   }
   root.dataset.last = root.innerHTML;
-  const tick = () => { if (!document.hidden && !root.querySelector("[data-sure]")) reload().catch(() => {}); };
+  let sendingProof = false;
+  const tick = () => { if (!document.hidden && !sendingProof && !root.querySelector("[data-sure]")) reload().catch(() => {}); };
   setInterval(tick, 20000);
   document.addEventListener("visibilitychange", tick);
 
@@ -39,5 +40,24 @@
       await reload();
     } catch { toast("Mất kết nối mạng. Bạn thử lại nhé."); }
     button.disabled = false;
+  });
+
+  // chọn ảnh xong là gửi luôn, không cần bấm thêm nút
+  root.addEventListener("change", async (event) => {
+    const form = event.target.closest("[data-proof]");
+    if (!form || !event.target.files?.length) return;
+    const label = form.querySelector("label");
+    const body = new FormData();
+    body.append("file", event.target.files[0]);
+    sendingProof = true;
+    label.classList.add("busy");
+    label.lastChild.textContent = "Đang gửi ảnh…";
+    try {
+      const response = await fetch(form.dataset.proof, { method: "POST", headers: { "X-CSRFToken": cookie() }, body });
+      toast(response.ok ? "Đã gửi ảnh. Tiệm kiểm tra xong sẽ đánh dấu đã nhận tiền." : (await response.json()).error);
+    } catch { toast("Mất kết nối mạng. Bạn thử lại nhé."); }
+    sendingProof = false;
+    root.dataset.last = "";  // vẽ lại cả khi lỗi, để nút về như cũ
+    await reload().catch(() => {});
   });
 })();

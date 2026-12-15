@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import OperationalError
 from django.test import TestCase, override_settings
@@ -145,7 +146,7 @@ class Flow(TestCase):
             with self.subTest(url):
                 self.assertEqual(self.client.get("/admin/" + url).status_code, 200)
         response = self.client.post(f"/admin/printing/order/{order.pk}/change/", {
-            "status": "pending", "staff_message": "", "adjustment": "-1000",
+            "status": "pending", "staff_message": "", "adjustment": "-1000", "payment": "cash",
             "files-TOTAL_FORMS": 1, "files-INITIAL_FORMS": 1, "files-MIN_NUM_FORMS": 0, "files-MAX_NUM_FORMS": 0,
             "files-0-id": item.pk, "files-0-order": order.pk, "files-0-paper": self.a4.pk,
             "files-0-sides": 1, "files-0-pages": 10, "files-0-copies": 1})
@@ -226,6 +227,116 @@ class Flow(TestCase):
         chats.append({"message": {"chat": {"id": 66, "first_name": "Người lạ"}}})
         self.assertEqual(save(telegram_chats="")[2].telegram_chats, "")  # nhiều người thì để chủ tiệm chọn
         self.assertNotContains(self.client.get("/"), TOKEN)
+
+    def bank(self):
+        Shop.objects.update(bank_bin="970436", bank_account="0123456789", bank_holder="NGUYEN VAN A")
+
+    def proof(self, order, name="ck.png", data=b"\x89PNG anh"):
+        response = self.client.post(f"/api/orders/{order.pk}/proof/", {"file": SimpleUploadedFile(name, data, content_type="image/png")})
+        return response.status_code, response.json()
+
+    def test_transfer_needs_a_bank_account(self):
+        pk = self.upload()
+        self.assertNotContains(self.client.get("/"), 'value="transfer"')
+        self.assertEqual(self.order(self.line(pk), payment="transfer")[0], 400)
+        self.assertEqual(self.order(self.line(pk), payment="the-cao")[0], 400)
+        self.bank()
+        self.assertContains(self.client.get("/"), 'value="transfer"')
+        status, data = self.order(self.line(pk), payment="transfer")
+        self.assertEqual(status, 201, data)
+        self.assertEqual(Order.objects.get().payment, "transfer")
+
+    def test_transfer_qr_proof_and_paid(self):
+        self.bank()
+        _, data = self.order(self.line(self.upload()), payment="transfer")
+        order = Order.objects.get(reference=data["reference"])
+        note = order.reference.replace("-", "")
+
+        # chưa duyệt: giá còn đổi, chưa hiện mã
+        page = self.client.get("/don-cua-toi/")
+        self.assertContains(page, "mã QR sẽ hiện ở đây")
+        self.assertNotContains(page, "img.vietqr.io")
+        self.assertEqual(self.proof(order)[0], 409)
+
+        Order.objects.filter(pk=order.pk).update(status="printing")
+        page = self.client.get("/don-cua-toi/")
+        self.assertContains(page, f"https://img.vietqr.io/image/970436-0123456789-qr_only.png?addInfo={note}&amp;amount={order.total}")
+        self.assertContains(page, "NGUYEN VAN A")
+        self.assertContains(page, f"<b>{note}</b>")
+
+        self.assertEqual(self.proof(order, "virus.exe")[0], 400)
+        self.assertEqual(self.proof(order, "to.png", b"x" * (10 * 1024 * 1024 + 1))[0], 400)
+        with mock.patch("printing.telegram.announce_proof") as announce:
+            self.assertEqual(self.proof(order, "Ảnh CK.png")[0], 200)
+        announce.assert_called_once()
+        order.refresh_from_db()
+        first = MEDIA / order.proof_key
+        self.assertTrue(first.is_file())
+        opened = self.client.get(f"/chung-tu/{order.pk}/")
+        self.assertEqual((opened.status_code, opened["Content-Type"]), (200, "image/png"))
+        opened.close()  # Windows không cho xoá file đang mở
+        self.assertEqual(self.proof(order, "lai.jpg")[0], 200)  # gửi lại thì ảnh cũ bị xoá
+        order.refresh_from_db()
+        self.assertFalse(first.is_file())
+        self.assertTrue((MEDIA / order.proof_key).is_file())
+        self.assertContains(self.client.get("/don-cua-toi/"), "Tiệm đang kiểm tra")
+
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/chung-tu/{order.pk}/").status_code, 302)
+        self.join("0912345678")
+        self.assertEqual(self.client.get(f"/chung-tu/{order.pk}/").status_code, 404)
+        self.assertEqual(self.proof(order)[0], 404)
+
+        self.staff()
+        desk = self.client.get("/admin/printing/order/ban-in/")
+        self.assertContains(desk, "Xem ảnh khách gửi")
+        self.assertContains(self.client.get(f"/admin/printing/order/{order.pk}/change/"), f"Nội dung CK đúng phải là {note}")
+        self.assertContains(self.client.get("/admin/printing/order/"), "Có ảnh CK, chờ kiểm")
+        paid = f"/admin/printing/order/ban-in/{order.pk}/da-nhan-tien/"
+        self.assertEqual(self.client.get(paid).status_code, 405)
+        self.client.post(paid)
+        order.refresh_from_db()
+        self.assertTrue(order.paid)
+        self.assertIsNotNone(order.paid_at)
+        Order.objects.filter(pk=order.pk).update(status="ready")
+        self.assertContains(self.client.get("/admin/printing/order/ban-in/"), "Đã giao, khách đã chuyển khoản")
+        self.assertContains(self.client.get(f"/admin/printing/order/{order.pk}/phieu/"), "Đã chuyển khoản")
+
+        self.client.force_login(order.customer)
+        page = self.client.get("/don-cua-toi/")
+        self.assertContains(page, "Tiệm đã nhận")
+        self.assertNotContains(page, "img.vietqr.io")
+        self.assertEqual(self.proof(order)[0], 409)
+
+    def test_old_transfer_proofs_are_cleaned(self):
+        self.bank()
+        _, data = self.order(self.line(self.upload()), payment="transfer")
+        order = Order.objects.get(reference=data["reference"])
+        Order.objects.filter(pk=order.pk).update(status="ready")
+        self.proof(order)
+        order.refresh_from_db()
+        path = MEDIA / order.proof_key
+        Order.objects.filter(pk=order.pk).update(status="done", closed_at=timezone.now() - timedelta(days=31))
+        with self.captureOnCommitCallbacks(execute=True):
+            clean()
+        order.refresh_from_db()
+        self.assertFalse(path.is_file())
+        self.assertEqual((order.proof_key, order.proof_name), ("", "ck.png"))
+
+    def test_bank_is_set_up_in_admin(self):
+        self.staff()
+
+        def save(**bank):
+            form = self.client.get("/admin/printing/shop/1/change/").context["adminform"].form
+            data = {k: v for k, v in form.initial.items() if k in form.fields and v not in (None, False)}
+            return self.client.post("/admin/printing/shop/1/change/", {**data, **bank}, follow=True)
+
+        self.assertContains(save(bank_bin="970422"), "Chọn ngân hàng và nhập số tài khoản cùng lúc")
+        self.assertContains(save(bank_bin="970422", bank_account="12ab"), "chỉ gồm chữ số")
+        save(bank_bin="970422", bank_account="0123 456.789", bank_holder="  tran  thi b ")
+        shop = Shop.load()
+        self.assertEqual((shop.bank_account, shop.bank_holder, shop.bank_name), ("0123456789", "TRAN THI B", "MB Bank"))
+        self.assertContains(self.client.get("/admin/printing/shop/1/change/"), "img.vietqr.io/image/970422-0123456789-qr_only.png")
 
     def test_home_and_health(self):
         self.assertContains(self.client.get("/"), "A4 thường")

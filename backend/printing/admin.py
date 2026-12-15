@@ -14,7 +14,7 @@ from django.utils.html import format_html
 
 from admin_ui.templatetags.admin_ui import status_tone
 
-from . import telegram
+from . import banks, telegram
 from .models import Customer, Extra, Order, OrderFile, Paper, Shop, vnd
 from .templatetags.printing_tags import when
 
@@ -79,14 +79,36 @@ class ShopForm(forms.ModelForm):
             raise forms.ValidationError("Chat id là một dãy số, ví dụ 123456789, nhóm thì có dấu trừ phía trước.")
         return ", ".join(chats)
 
+    def clean_bank_account(self):
+        account = re.sub(r"[\s.\-]", "", self.cleaned_data["bank_account"])  # hay được dán kèm dấu cách, dấu chấm
+        if account and not re.fullmatch(r"[0-9]{6,19}", account):
+            raise forms.ValidationError("Số tài khoản chỉ gồm chữ số, từ 6 đến 19 số.")
+        return account
+
+    def clean_bank_holder(self):
+        return " ".join(self.cleaned_data["bank_holder"].split()).upper()
+
+    def clean(self):
+        data = super().clean()
+        if "bank_account" in data and bool(data.get("bank_bin")) != bool(data["bank_account"]):
+            self.add_error("bank_account" if data.get("bank_bin") else "bank_bin",
+                           "Chọn ngân hàng và nhập số tài khoản cùng lúc, hoặc xoá cả hai để chỉ nhận tiền mặt.")
+        return data
+
 
 @admin.register(Shop)
 class ShopAdmin(admin.ModelAdmin):
     form = ShopForm
-    readonly_fields = ("telegram_test",)
+    readonly_fields = ("telegram_test", "bank_preview")
     fieldsets = (
         ("Trang chủ", {"fields": ("name", "headline", "intro", "notice", "accepting")}),
         ("Liên hệ", {"description": "Ô nào để trống thì trang khách không hiện.", "fields": ("address", "map_url", "hours", "phone", "zalo")}),
+        ("Chuyển khoản", {
+            "description": "Điền đủ ngân hàng và số tài khoản thì khách được chọn trả bằng chuyển khoản. Tiệm duyệt đơn xong, "
+                           "khách thấy mã QR đúng số tiền, chuyển rồi gửi ảnh chụp màn hình. Bạn kiểm tra tài khoản rồi bấm "
+                           "Đã nhận tiền ở bàn in. Hệ thống không tự đối chiếu tiền về.",
+            "fields": ("bank_bin", "bank_account", "bank_holder", "bank_preview"),
+        }),
         ("Telegram báo đơn", {
             "description": "Có đơn mới thì bot nhắn cho bạn. Mở bot bấm Start trước (hoặc thêm bot vào nhóm rồi nhắn /start), "
                            "dán token vào đây và lưu, web tự kết nối rồi gửi một tin thử.",
@@ -100,6 +122,14 @@ class ShopAdmin(admin.ModelAdmin):
         # type="button": để phím Enter ở các ô khác vẫn chỉ là Lưu
         return format_html('<input type="hidden" name="_telegram" value="1" disabled><button type="button" class="button" '
                            'onclick="this.previousElementSibling.disabled=false;this.form.requestSubmit()">{}</button>', "Lưu và gửi tin thử")
+
+    @admin.display(description="mã QR thử")
+    def bank_preview(self, obj):
+        if not obj.takes_transfer:
+            return "Lưu ngân hàng và số tài khoản để xem mã QR."
+        url = banks.qr_url(obj.bank_bin, obj.bank_account, 1000, "THU", obj.bank_holder)
+        return format_html('<img src="{}" alt="Mã QR chuyển khoản thử" width="180" height="180" loading="lazy">'
+                           '<span class="hv-cell-sub">Quét bằng app ngân hàng (chưa cần chuyển) để chắc tên người nhận hiện đúng.</span>', url)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -181,16 +211,16 @@ class OrderFileInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_title = "Tất cả đơn in"
-    list_display = ("code", "who", "what", "state", "money", "sent")
-    list_filter = ("status", "created_at")
+    list_display = ("code", "who", "what", "state", "money", "pay", "sent")
+    list_filter = ("status", "payment", "paid", "created_at")
     search_fields = ("reference", "customer__username", "customer__first_name", "files__name")
     search_help_text = "Tìm theo mã đơn, số điện thoại, tên khách hoặc tên file"
     list_per_page = 40
     inlines = (OrderFileInline,)
-    readonly_fields = ("who", "note", "pickup_at", "money", "created_at", "printing_at", "ready_at", "closed_at")
+    readonly_fields = ("who", "note", "pickup_at", "money", "proof", "created_at", "printing_at", "ready_at", "closed_at")
     fieldsets = (
         (None, {"fields": (("who", "status"), ("note", "pickup_at"), "staff_message")}),
-        ("Tiền", {"fields": (("money", "adjustment"),)}),
+        ("Tiền", {"fields": (("money", "adjustment"), ("payment", "paid"), "proof")}),
         ("Mốc giờ", {"fields": (("created_at", "printing_at"), ("ready_at", "closed_at"))}),
     )
     actions = None
@@ -229,6 +259,25 @@ class OrderAdmin(admin.ModelAdmin):
     def money(self, obj):
         return format_html('<span class="hv-money">{}</span>', obj.total_display)
 
+    @admin.display(description="trả tiền", ordering="payment")
+    def pay(self, obj):
+        if not obj.by_transfer:
+            return "Tiền mặt"
+        if obj.paid:
+            return format_html('<span class="hv-chip hv-tone-good">Đã nhận CK</span>')
+        if obj.proof_at:
+            return format_html('<span class="hv-chip hv-tone-warn">Có ảnh CK, chờ kiểm</span>')
+        return "Chuyển khoản"
+
+    @admin.display(description="ảnh chuyển khoản")
+    def proof(self, obj):
+        if not obj.proof_at:
+            return "Khách chưa gửi ảnh." if obj.by_transfer else "Không cần, khách trả tiền mặt."
+        if not obj.proof_key:
+            return two_lines(obj.proof_name, f"Gửi {when(obj.proof_at)}, ảnh đã tự xoá")
+        return format_html('<a href="{}" target="_blank" rel="noopener">{}</a><span class="hv-cell-sub">Gửi {}. Nội dung CK đúng phải là {}</span>',
+                           reverse("open-proof", args=[obj.pk]), obj.proof_name, when(obj.proof_at), obj.transfer_note)
+
     @admin.display(description="gửi lúc", ordering="created_at")
     def sent(self, obj):
         return when(obj.created_at)
@@ -260,6 +309,7 @@ class OrderAdmin(admin.ModelAdmin):
         return [
             path("ban-in/", view(self.desk), name="printing_order_desk"),
             path("ban-in/<int:pk>/", view(self.desk_move), name="printing_order_move"),
+            path("ban-in/<int:pk>/da-nhan-tien/", view(self.desk_paid), name="printing_order_paid"),
             path("<int:pk>/phieu/", view(self.ticket), name="printing_order_ticket"),
             *super().get_urls(),
         ]
@@ -307,6 +357,23 @@ class OrderAdmin(admin.ModelAdmin):
                 order.save()
                 self.log_change(request, order, f"Chuyển sang {order.get_status_display()}")
                 messages.success(request, f"{order.reference}: {order.get_status_display().lower()}.")
+        return redirect("admin:printing_order_desk")
+
+    def desk_paid(self, request, pk):
+        """Nhân viên đã thấy tiền vào tài khoản: đánh dấu đã nhận chuyển khoản."""
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        with transaction.atomic():
+            order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
+            if order.paid or not order.by_transfer:
+                messages.warning(request, f"{order.reference} không chờ chuyển khoản nữa, bàn in đã cập nhật lại.")
+            else:
+                order.paid = True
+                order.save(update_fields=("paid",))
+                self.log_change(request, order, "Đã nhận chuyển khoản")
+                messages.success(request, f"{order.reference}: đã nhận {order.total_display} chuyển khoản.")
         return redirect("admin:printing_order_desk")
 
     def ticket(self, request, pk):

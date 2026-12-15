@@ -24,6 +24,36 @@
         {% if o.pickup_at and not o.is_closed %}Bạn hẹn lấy {{ o.pickup_at|when }}.{% endif %}
       </p>
       {% if o.staff_message %}<p class="say"><b>Tiệm nhắn:</b> {{ o.staff_message|linebreaksbr }}</p>{% endif %}
+      {% if o.by_transfer and not o.is_closed or o.by_transfer and o.paid %}
+      <div class="pay-box{% if o.paid %} is-paid{% endif %}">
+        {% if o.paid %}
+          <p><b>Tiệm đã nhận {{ o.total|vnd }} chuyển khoản.</b> Cảm ơn bạn.</p>
+        {% elif o.status == "pending" %}
+          <p>Bạn chọn chuyển khoản. Tiệm duyệt đơn và chốt giá xong, mã QR sẽ hiện ở đây.</p>
+        {% elif o.qr %}
+          <img class="pay-qr" src="{{ o.qr }}" alt="Mã QR chuyển {{ o.total|vnd }} cho đơn {{ o.reference }}" width="200" height="200" loading="lazy"
+               onerror="this.hidden=true">
+          <div class="pay-info">
+            <p>Mở app ngân hàng, quét mã để chuyển đúng số tiền và nội dung. Không quét được thì chuyển tay:</p>
+            <dl>
+              <div><dt>Ngân hàng</dt><dd>{{ shop.bank_name }}</dd></div>
+              <div><dt>Số tài khoản</dt><dd><b>{{ shop.bank_account }}</b></dd></div>
+              {% if shop.bank_holder %}<div><dt>Chủ tài khoản</dt><dd>{{ shop.bank_holder }}</dd></div>{% endif %}
+              <div><dt>Số tiền</dt><dd><b>{{ o.total|vnd }}</b></dd></div>
+              <div><dt>Nội dung</dt><dd><b>{{ o.transfer_note }}</b></dd></div>
+            </dl>
+            <form class="proof" data-proof="{% url 'order-proof' o.pk %}">
+              <label class="btn{% if o.proof_at %} ghost{% else %} main{% endif %} small">
+                <input type="file" name="file" accept="image/*,.heic,.pdf">{% if o.proof_at %}Gửi lại ảnh khác{% else %}Đã chuyển, gửi ảnh chụp màn hình{% endif %}
+              </label>
+              {% if o.proof_at %}<p class="fine">Đã gửi <a href="{% url 'open-proof' o.pk %}" target="_blank" rel="noopener">ảnh</a> {{ o.proof_at|when }}. Tiệm đang kiểm tra.</p>{% endif %}
+            </form>
+          </div>
+        {% else %}
+          <p>Tiệm vừa tạm ngưng nhận chuyển khoản. Bạn trả tiền mặt khi lấy giúp tiệm nhé.</p>
+        {% endif %}
+      </div>
+      {% endif %}
       <ul class="ticket-files">
         {% for f in o.files.all %}
         <li>
@@ -37,7 +67,7 @@
     <div class="ticket-side">
       {% if o.adjustment %}<p class="fine">{% if o.adjustment > 0 %}Cộng thêm{% else %}Đã giảm{% endif %} {{ o.adjustment|cut:"-"|vnd }}</p>{% endif %}
       <p class="sum">{{ o.total|vnd }}</p>
-      <p class="fine">{% if o.status == "pending" %}tạm tính{% elif o.status == "done" %}đã trả{% elif not o.is_closed %}trả khi lấy{% endif %}</p>
+      <p class="fine">{% if o.status == "pending" %}tạm tính{% elif o.paid %}đã chuyển khoản{% elif o.status == "done" %}đã trả{% elif not o.is_closed %}{% if o.by_transfer %}chuyển khoản{% else %}trả khi lấy{% endif %}{% endif %}</p>
       {% if o.status == "pending" %}<button class="btn ghost small" type="button" data-cancel="{% url 'order-cancel' o.pk %}">Huỷ đơn</button>{% endif %}
     </div>
   </article>

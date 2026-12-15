@@ -384,6 +384,7 @@
     try {
       const order = await post("/api/orders/", {
         note: $("note").value, pickupAt: $("pickup").value,
+        payment: document.querySelector("[name=payment]:checked")?.value || "cash",
         files: files.map((f) => ({ id: f.id, paper: f.paper, sides: f.sides, pages: f.pages, copies: f.copies, extras: [...f.extras], note: f.own ? f.note : "" })),
       });
       sent = true;
@@ -396,6 +397,9 @@
     }
   });
   window.addEventListener("beforeunload", (event) => { if (files.length && !sent) event.preventDefault(); });
+  document.querySelectorAll("[name=payment]").forEach((radio) => radio.addEventListener("change", () => {
+    $("pay-hint").hidden = radio.value !== "transfer";
+  }));
 
   /* ── kéo thả vào bất kỳ đâu ── */
   let depth = 0;

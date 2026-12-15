@@ -173,3 +173,10 @@
 .hv-admin.model-order .inline-group input[type="number"] { width: 4.4rem; }
 .hv-admin.model-order .inline-group td.field-file { min-width: 10rem; }
 .hv-admin.model-order .inline-group thead th { padding-block: .6rem; }
+
+/* chuyển khoản trên thẻ đơn ở bàn in */
+.pn-pay { display: grid; gap: .3rem; margin-top: .7rem; padding: .6rem .75rem; border-radius: 8px; background: var(--hv-warn-bg); color: var(--hv-warn-fg); font-size: .92rem; }
+.pn-pay.is-paid { background: var(--hv-good-bg); color: var(--hv-good-fg); }
+.pn-pay a { color: inherit; font-weight: 600; text-decoration: underline; }
+.pn-code { font-family: ui-monospace, Consolas, monospace; font-weight: 600; letter-spacing: .03em; }
+.pn-card .pn-pay form { margin-top: .2rem; }

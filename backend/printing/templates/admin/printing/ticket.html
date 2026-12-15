@@ -20,7 +20,7 @@
 <p>Gửi {{ o.created_at|when }}{% if o.pickup_at %}<br>Hẹn lấy {{ o.pickup_at|when }}{% endif %}</p>
 <ul>{% for f in o.files.all %}<li><b>{{ f.name }}</b><br>{{ f.spec }}{% if f.extras %}<br>{{ f.extras_text }}{% endif %}{% if f.note %}<br>Dặn: {{ f.note }}{% endif %}</li>{% endfor %}</ul>
 {% if o.note %}<p>Khách dặn: {{ o.note|linebreaksbr }}</p>{% endif %}
-<p class="row"><span>Thu</span><span>{{ o.total|vnd }}</span></p>
+<p class="row"><span>{% if o.paid %}Đã chuyển khoản{% else %}Thu{% endif %}</span><span>{{ o.total|vnd }}</span></p>
 <button onclick="print()">In phiếu này</button>
 <script>addEventListener("load", () => print());</script>
 </body>

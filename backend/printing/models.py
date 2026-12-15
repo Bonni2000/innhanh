@@ -6,6 +6,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from . import banks
+
 # không có 0/O, 1/I: đọc mã đơn qua điện thoại không bị nhầm
 REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -90,6 +92,12 @@ class Shop(models.Model):
                                       help_text="Nhắn @BotFather lệnh /newbot để lấy. Xoá trống là tắt báo đơn.")
     telegram_chats = models.CharField("chat id nhận tin", max_length=200, blank=True,
                                       help_text="Để trống, web tự tìm sau khi bạn bấm Start ở bot. Nhiều nơi nhận thì cách nhau dấu phẩy.")
+    bank_bin = models.CharField("ngân hàng", max_length=6, blank=True, choices=banks.CHOICES,
+                                help_text="Chọn ngân hàng hoặc ví nhận tiền. Để trống thì khách chỉ trả tiền mặt.")
+    bank_account = models.CharField("số tài khoản", max_length=30, blank=True,
+                                    help_text="Ví MoMo, Viettel Money thì nhập số điện thoại của ví.")
+    bank_holder = models.CharField("tên chủ tài khoản", max_length=60, blank=True,
+                                   help_text="Viết hoa không dấu như trên thẻ, ví dụ NGUYEN VAN A. Khách đọc để kiểm tra trước khi chuyển.")
     cleaned_at = models.DateTimeField(null=True, editable=False)
 
     class Meta:
@@ -102,6 +110,14 @@ class Shop(models.Model):
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+    @property
+    def takes_transfer(self):
+        return bool(self.bank_bin and self.bank_account)
+
+    @property
+    def bank_name(self):
+        return banks.NAMES.get(self.bank_bin, "")
 
 
 class Customer(User):
@@ -125,6 +141,10 @@ class Order(models.Model):
 
     CLOSED = (Status.DONE, Status.REJECTED, Status.CANCELLED)
 
+    class Payment(models.TextChoices):
+        CASH = "cash", "Tiền mặt"
+        TRANSFER = "transfer", "Chuyển khoản"
+
     reference = models.CharField("mã đơn", max_length=12, unique=True, editable=False)
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="orders", verbose_name="khách")
     status = models.CharField("trạng thái", max_length=10, choices=Status, default=Status.PENDING, db_index=True)
@@ -134,6 +154,14 @@ class Order(models.Model):
                                      help_text="Khách thấy trong trang Đơn của tôi. Khi từ chối, ghi lý do ở đây.")
     adjustment = models.IntegerField("cộng thêm / giảm bớt (đ)", default=0, help_text="Số âm để giảm, ví dụ -5000.")
     total = models.PositiveIntegerField("tổng tiền", default=0, editable=False)
+    payment = models.CharField("cách trả", max_length=10, choices=Payment, default=Payment.CASH)
+    # tiệm tự xem ảnh và đối chiếu tài khoản rồi đánh dấu, không có gì tự động
+    paid = models.BooleanField("đã nhận chuyển khoản", default=False,
+                               help_text="Đánh dấu sau khi đã thấy tiền vào tài khoản của tiệm.")
+    paid_at = models.DateTimeField("nhận tiền lúc", null=True, editable=False)
+    proof_key = models.CharField(max_length=300, blank=True, editable=False)
+    proof_name = models.CharField("ảnh chuyển khoản", max_length=255, blank=True, editable=False)
+    proof_at = models.DateTimeField("gửi ảnh lúc", null=True, editable=False)
     created_at = models.DateTimeField("gửi lúc", auto_now_add=True, db_index=True)
     printing_at = models.DateTimeField("duyệt lúc", null=True, editable=False)
     ready_at = models.DateTimeField("in xong lúc", null=True, editable=False)
@@ -154,6 +182,9 @@ class Order(models.Model):
                 if not Order.objects.filter(reference=self.reference).exists():
                     break
         self.stamp()
+        self.paid_at = (self.paid_at or timezone.now()) if self.paid else None
+        if "paid" in (kwargs.get("update_fields") or ()):
+            kwargs["update_fields"] = {*kwargs["update_fields"], "paid_at"}
         super().save(*args, **kwargs)
 
     def stamp(self):
@@ -182,6 +213,23 @@ class Order(models.Model):
     @property
     def is_closed(self):
         return self.status in self.CLOSED
+
+    @property
+    def by_transfer(self):
+        return self.payment == self.Payment.TRANSFER
+
+    @property
+    def transfer_note(self):
+        """Nội dung chuyển khoản: mã đơn bỏ dấu gạch, vì ngân hàng hay xoá hoặc đổi dấu này."""
+        return self.reference.replace("-", "")
+
+    @property
+    def can_pay(self):
+        """Mã QR và nút gửi ảnh hiện từ lúc tiệm duyệt (đã chốt giá) tới lúc khách lấy đồ."""
+        return self.by_transfer and not self.paid and self.status in (self.Status.PRINTING, self.Status.READY)
+
+    def qr_url(self, shop):
+        return banks.qr_url(shop.bank_bin, shop.bank_account, self.total, self.transfer_note, shop.bank_holder)
 
 
 class OrderFile(models.Model):

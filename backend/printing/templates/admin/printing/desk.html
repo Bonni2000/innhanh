@@ -28,6 +28,23 @@
         {% endfor %}
       </ul>
       {% if o.note %}<p class="pn-note"><b>Khách dặn:</b> {{ o.note|linebreaksbr }}</p>{% endif %}
+      {% if o.by_transfer %}
+      <div class="pn-pay{% if o.paid %} is-paid{% endif %}">
+        {% if o.paid %}
+          <p><b>Đã nhận chuyển khoản</b> {{ o.paid_at|when }}</p>
+        {% else %}
+          <p><b>Chuyển khoản</b>, nội dung <span class="pn-code">{{ o.transfer_note }}</span></p>
+          {% if o.status == "pending" %}<p>Khách thấy mã QR sau khi bạn duyệt.</p>
+          {% elif o.proof_key %}<p><a href="{% url 'open-proof' o.pk %}" target="_blank" rel="noopener">Xem ảnh khách gửi</a> · {{ o.proof_at|when }}</p>
+          {% else %}<p>Khách chưa gửi ảnh chuyển khoản.</p>{% endif %}
+          {% if can_move and o.status != "pending" %}
+          <form method="post" action="{% url 'admin:printing_order_paid' o.pk %}">{% csrf_token %}
+            <button class="hv-btn hv-btn-ghost">Đã nhận {{ o.total|vnd }}</button>
+          </form>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% endif %}
       {% if can_move %}
       <a class="pn-edit" href="{% url 'admin:printing_order_change' o.pk %}">Sửa số trang, giá, nhắn khách</a>
       <form method="post" action="{% url 'admin:printing_order_move' o.pk %}">
@@ -40,7 +57,7 @@
           <a class="hv-btn hv-btn-ghost" href="{% url 'admin:printing_order_ticket' o.pk %}" target="_blank" rel="noopener">In phiếu</a>
           <button class="pn-back" name="status" value="pending">Trả về chờ duyệt</button>
         {% else %}
-          <button class="hv-btn hv-btn-primary" name="status" value="done">Đã giao, thu {{ o.total|vnd }}</button>
+          <button class="hv-btn hv-btn-primary" name="status" value="done">{% if o.paid %}Đã giao, khách đã chuyển khoản{% else %}Đã giao, thu {{ o.total|vnd }}{% endif %}</button>
           <a class="hv-btn hv-btn-ghost" href="{% url 'admin:printing_order_ticket' o.pk %}" target="_blank" rel="noopener">In phiếu</a>
           <button class="pn-back" name="status" value="printing">Chưa xong, in tiếp</button>
         {% endif %}

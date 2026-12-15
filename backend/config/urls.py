@@ -23,6 +23,8 @@ urlpatterns = [
     path("api/uploads/local/<str:token>/", views.upload_local, name="upload-local"),
     path("api/orders/", views.order_create, name="order-create"),
     path("api/orders/<int:pk>/cancel/", views.order_cancel, name="order-cancel"),
+    path("api/orders/<int:pk>/proof/", views.order_proof, name="order-proof"),
+    path("chung-tu/<int:pk>/", views.open_proof, name="open-proof"),
     path("health/", views.health, name="health"),
     path("health", views.health),  # dịch vụ ping hay bỏ dấu / cuối
     path("health/live/", views.live, name="live"),

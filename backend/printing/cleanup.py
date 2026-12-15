@@ -30,6 +30,13 @@ def clean():
             storage.delete(keys)
             OrderFile.objects.filter(key__in=keys).update(deleted_at=now)
         count += len(keys)
+        # ảnh chuyển khoản: xoá ảnh, giữ tên và giờ gửi để tra lại
+        proofs = list(Order.objects.filter(closed_at__lt=now - timedelta(days=shop.keep_days), status__in=Order.CLOSED)
+                      .exclude(proof_key="").values_list("proof_key", flat=True)[:500])
+        if proofs:
+            storage.delete(proofs)
+            Order.objects.filter(proof_key__in=proofs).update(proof_key="")
+        count += len(proofs)
     return count
 
 

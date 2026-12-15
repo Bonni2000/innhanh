@@ -51,6 +51,20 @@ def upload_url(key, size, content_type):
     )
 
 
+def save(key, upload, content_type):
+    """Cất một file nhỏ mà Django đã nhận (ảnh chuyển khoản)."""
+    _check()
+    if settings.LOCAL_UPLOADS:
+        path = settings.MEDIA_ROOT / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as out:
+            for chunk in upload.chunks():
+                out.write(chunk)
+        return
+    upload.seek(0)
+    client().upload_fileobj(upload, settings.R2_BUCKET, key, ExtraArgs={"ContentType": content_type})
+
+
 def stored_size(key):
     """Dung lượng thật của file đã lên, hoặc None khi chưa có."""
     _check()

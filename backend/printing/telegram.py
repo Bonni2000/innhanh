@@ -99,6 +99,8 @@ def order_text(order, files):
              f"💰 <b>{vnd(order.total)}</b>",
              f"👤 {_cut(customer.first_name or customer.username, 80)}",
              f"📞 {escape(customer.username)}"]
+    if order.by_transfer:
+        lines.append("💳 Trả bằng chuyển khoản, mã QR hiện cho khách sau khi duyệt")
     if order.pickup_at:
         lines.append(f"⏰ Hẹn lấy {when(order.pickup_at)}")
     lines += _file_lines(files)
@@ -107,9 +109,21 @@ def order_text(order, files):
     return "\n".join(lines)
 
 
-def announce(order, files, link):
-    """Gửi ở luồng riêng: Telegram chậm hay hỏng thì khách vẫn gửi đơn bình thường."""
+def _post(text, link):
+    """Gửi ở luồng riêng: Telegram chậm hay hỏng thì khách vẫn thao tác bình thường."""
     shop = Shop.load()
     chats = chat_ids(shop.telegram_chats)
     if shop.telegram_token and chats:
-        threading.Thread(target=send, args=(shop.telegram_token, chats, order_text(order, files), link), daemon=True).start()
+        threading.Thread(target=send, args=(shop.telegram_token, chats, text, link), daemon=True).start()
+
+
+def announce(order, files, link):
+    _post(order_text(order, files), link)
+
+
+def announce_proof(order, link):
+    customer = order.customer
+    _post("\n".join([f"💸 <b>{order.reference}: khách gửi ảnh chuyển khoản</b>", "",
+                     f"💰 {vnd(order.total)}, nội dung {escape(order.transfer_note)}",
+                     f"👤 {_cut(customer.first_name or customer.username, 80)} · {escape(customer.username)}", "",
+                     "Kiểm tra tài khoản rồi bấm Đã nhận tiền ở bàn in."]), link)

@@ -235,6 +235,25 @@ tbody td { padding: 18px 12px; text-align: right; font-size: 1.35rem; font-weigh
 .error main { display: grid; justify-items: center; gap: 14px; text-align: center; }
 .error .bloom { width: min(280px, 70vw); }
 
+/* chuyển khoản ở trang Đơn của tôi */
+.pay .seg label { flex: 1; }
+.pay .fine { margin-top: 6px; }
+.pay-box { display: flex; flex-wrap: wrap; gap: 16px 22px; align-items: flex-start; margin-top: 12px; padding: 16px 18px; border-radius: 12px; background: var(--wash); }
+.is-ready .pay-box { background: #fff; }
+.pay-box.is-paid { display: block; }
+.pay-qr { flex: none; width: 200px; height: 200px; padding: 8px; border-radius: 10px; background: #fff; }
+.pay-info { flex: 1 1 240px; display: grid; gap: 10px; }
+.pay-info dl { display: grid; gap: 4px; margin: 0; }
+.pay-info dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.pay-info dt { color: var(--ink-2); }
+.pay-info dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pay-info dd b { white-space: nowrap; }
+.proof { display: grid; gap: 6px; justify-items: start; }
+.proof label { position: relative; cursor: pointer; }
+.proof input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.proof label:has(:focus-visible) { outline: 3px solid var(--c); outline-offset: 2px; }
+.proof label.busy { opacity: .6; pointer-events: none; }
+
 @media (max-width: 1000px) {
   .desk-grid { grid-template-columns: minmax(0, 1fr); }
   .slip { position: static; }
@@ -264,6 +283,10 @@ tbody td { padding: 18px 12px; text-align: right; font-size: 1.35rem; font-weigh
   .ticket.is-ready { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); border-radius: 0; }
   .ticket-side { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; text-align: left; }
   .ticket-side .btn { margin: 0 0 0 auto; }
+  .pay-qr { width: 100%; max-width: 240px; height: auto; margin-inline: auto; }
+  .pay-box { padding: 14px; }
+  .pay-info dl div { flex-direction: column; gap: 0; }
+  .pay-info dd { text-align: left; }
 }
 @media (max-width: 400px) { .logo { font-size: 1.2rem; } .top nav { gap: 8px; font-size: .93rem; } }
 @media (forced-colors: active) { .seg label:has(:checked) { outline: 3px solid; outline-offset: -3px; } }

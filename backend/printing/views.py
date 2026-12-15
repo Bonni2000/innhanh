@@ -88,6 +88,7 @@ def home(request):
             "maxFiles": MAX_FILES,
             "types": list(FILE_TYPES),
             "accepting": shop.accepting,
+            "transfer": shop.takes_transfer,
             "signedIn": user.is_authenticated,
         },
         "accept": ",".join("." + ext for ext in FILE_TYPES),
@@ -98,8 +99,11 @@ def home(request):
 @never_cache
 @login_required
 def my_orders(request):
-    orders = request.user.orders.prefetch_related("files")[:60]
-    return render(request, "site/orders.html", {"shop": Shop.load(), "orders": orders, "new": request.GET.get("moi", "")})
+    shop = Shop.load()
+    orders = list(request.user.orders.prefetch_related("files")[:60])
+    for order in orders:
+        order.qr = order.qr_url(shop) if order.can_pay else ""
+    return render(request, "site/orders.html", {"shop": shop, "orders": orders, "new": request.GET.get("moi", "")})
 
 
 @login_required
@@ -278,6 +282,11 @@ def order_create(request):
         pickup_at = _pickup(data.get("pickupAt"))
     except (ValueError, OverflowError):
         return _error("Giờ hẹn lấy đã qua hoặc quá xa, bạn chọn lại nhé.", field="pickupAt")
+    payment = data.get("payment") or Order.Payment.CASH
+    if payment not in Order.Payment.values:
+        return _error("Cách trả tiền chưa đúng, bạn tải lại trang nhé.")
+    if payment == Order.Payment.TRANSFER and not Shop.load().takes_transfer:
+        return _error("Tiệm chưa nhận chuyển khoản, bạn chọn trả tiền mặt khi lấy nhé.", field="payment")
 
     papers = {p.pk: p for p in Paper.objects.filter(is_active=True)}
     extras = {e.pk: e for e in Extra.objects.filter(is_active=True)}
@@ -312,7 +321,7 @@ def order_create(request):
             if storage.stored_size(item.key) != item.size:
                 return _error(f"“{item.name}” chưa tải lên xong. Bạn bỏ file này ra và thêm lại nhé.", 409)
 
-        order = Order.objects.create(customer=request.user, pickup_at=pickup_at,
+        order = Order.objects.create(customer=request.user, pickup_at=pickup_at, payment=payment,
                                      note=str(data.get("note") or "").strip()[:1000])
         for item in ready:
             item.order = order
@@ -331,6 +340,66 @@ def order_cancel(request, pk):
     if not changed:
         return _error("Đơn đã được duyệt nên không tự huỷ được. Bạn gọi tiệm giúp nhé.", 409)
     return JsonResponse({"ok": True})
+
+
+PROOF_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+               "heic": "image/heic", "heif": "image/heif", "pdf": "application/pdf"}
+PROOF_MAX_MB = 10
+
+
+@require_POST
+def order_proof(request, pk):
+    """Khách gửi ảnh chụp màn hình đã chuyển khoản. Tiệm xem rồi tự đánh dấu đã nhận tiền."""
+    if denied := _need_login(request):
+        return denied
+    order = get_object_or_404(Order, pk=pk, customer=request.user)
+    if not order.can_pay:
+        return _error("Đơn này không cần gửi ảnh chuyển khoản nữa.", 409)
+    upload = request.FILES.get("file")
+    if upload is None or not upload.size:
+        return _error("Bạn chọn ảnh chụp màn hình chuyển khoản nhé.", field="file")
+    ext = upload.name.rsplit(".", 1)[-1].lower() if "." in upload.name else ""
+    if ext not in PROOF_TYPES:
+        return _error("Bạn gửi ảnh (JPG, PNG) hoặc PDF nhé.", field="file")
+    if upload.size > PROOF_MAX_MB * 1024 * 1024:
+        return _error(f"Ảnh lớn hơn {PROOF_MAX_MB} MB, bạn chụp lại màn hình giúp tiệm nhé.", field="file")
+    key = f"chung-tu/{timezone.localdate():%Y/%m}/{request.user.pk}/{uuid.uuid4().hex}.{ext}"
+    try:
+        storage.save(key, upload, PROOF_TYPES[ext])
+    except storage.StorageNotReady:
+        logger.error("Các biến R2_* chưa được đặt, khách không gửi được ảnh chuyển khoản")
+        return _error("Kho chứa file đang bảo trì, bạn thử lại sau nhé.", 503)
+    old = order.proof_key
+    order.proof_key, order.proof_name, order.proof_at = key, _safe_name(upload.name), timezone.now()
+    order.save(update_fields=("proof_key", "proof_name", "proof_at"))
+    if old:
+        try:
+            storage.delete([old])
+        except Exception:  # ảnh cũ còn sót trên R2 không làm hỏng việc gửi ảnh mới
+            logger.exception("Không xoá được ảnh chuyển khoản cũ")
+    telegram.announce_proof(order, request.build_absolute_uri(reverse("admin:printing_order_desk")))
+    return JsonResponse({"ok": True})
+
+
+@login_required
+def open_proof(request, pk):
+    """Mở ảnh chuyển khoản: khách của đơn hoặc nhân viên có quyền xem đơn."""
+    order = get_object_or_404(Order, pk=pk)
+    user = request.user
+    if order.customer_id != user.pk and not (user.is_staff and user.has_perm("printing.view_order")):
+        raise Http404
+    if not order.proof_key:
+        raise Http404
+    ext = order.proof_key.rsplit(".", 1)[-1]
+    content_type = PROOF_TYPES.get(ext, "application/octet-stream")
+    if settings.LOCAL_UPLOADS:
+        path = settings.MEDIA_ROOT / order.proof_key
+        if not path.is_file():
+            raise Http404
+        response = FileResponse(path.open("rb"), content_type=content_type)
+        response["Content-Disposition"] = storage.disposition(order.proof_name, False)
+        return response
+    return redirect(storage.view_url(order.proof_key, order.proof_name, content_type))
 
 
 @never_cache

@@ -10,7 +10,7 @@
         <button class="btn main" type="button" data-pick>Chọn file để in</button>
         <a class="btn ghost" href="#bang-gia">Xem bảng giá</a>
       </div>
-      <p class="fine">Trả tiền khi lấy đồ.{% if shop.hours %} Mở cửa {{ shop.hours }}{% endif %}</p>
+      <p class="fine">{% if shop.takes_transfer %}Trả tiền mặt khi lấy hoặc chuyển khoản.{% else %}Trả tiền khi lấy đồ.{% endif %}{% if shop.hours %} Mở cửa {{ shop.hours }}{% endif %}</p>
     {% else %}
       <p class="closed">Tiệm đang tạm ngưng nhận đơn mới. Bạn ghé lại sau nhé.</p>
     {% endif %}
@@ -50,7 +50,19 @@
       <h2>Phiếu in</h2>
       <ul class="slip-lines" id="slip-lines"></ul>
       <p class="slip-total"><span>Tạm tính</span><strong id="total" aria-live="polite">0đ</strong></p>
+      {% if shop.takes_transfer %}
+      <p class="fine">Tiệm xem lại số trang rồi chốt giá.</p>
+      <fieldset class="opt pay">
+        <legend>Trả tiền bằng</legend>
+        <div class="seg">
+          <label><input type="radio" name="payment" value="cash" checked>Tiền mặt khi lấy</label>
+          <label><input type="radio" name="payment" value="transfer">Chuyển khoản</label>
+        </div>
+        <p class="fine" id="pay-hint" hidden>Tiệm duyệt đơn xong, mã QR đúng số tiền hiện ở trang Đơn của tôi. Chuyển xong bạn gửi ảnh chụp màn hình để tiệm kiểm tra.</p>
+      </fieldset>
+      {% else %}
       <p class="fine">Tiệm xem lại số trang rồi chốt giá. Trả tiền khi lấy đồ.</p>
+      {% endif %}
       <label for="pickup">Định ghé lấy lúc nào? <small>Không bắt buộc</small></label>
       <input type="datetime-local" id="pickup">
       <label for="note">Dặn tiệm <small>Không bắt buộc</small></label>
